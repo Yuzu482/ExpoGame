@@ -1,0 +1,5 @@
+{
+  "npm.packageManager": "npm",
+  "npm.scriptRunner": "npm",
+  "npm.binPath": "C:\\nvm4w\\nodejs\\npm.cmd"
+}

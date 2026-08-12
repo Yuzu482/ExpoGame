@@ -1,0 +1,79 @@
+/** Encounter foes — not TCG cards. Stats feed duel HP/DEF; moves live in intent patterns. */
+
+export type ThinEnemy = {
+  id: string;
+  name: string;
+  atk: number;
+  def: number;
+  /** Encounter HP pool */
+  hp: number;
+};
+
+/** Soft starter — gel armor and light hits. */
+export const TEST_SLIME: ThinEnemy = {
+  id: 'test_slime',
+  name: '凝胶史莱姆',
+  atk: 8,
+  def: 3,
+  hp: 24,
+};
+
+/** Fast glass cannon — more damage, less HP. */
+export const CAVE_BAT: ThinEnemy = {
+  id: 'cave_bat',
+  name: '岩穴蝠',
+  atk: 11,
+  def: 1,
+  hp: 18,
+};
+
+/** Chip + armor — favors attack_defend. */
+export const EMBER_MITE: ThinEnemy = {
+  id: 'ember_mite',
+  name: '余烬螨',
+  atk: 7,
+  def: 5,
+  hp: 22,
+};
+
+/** Slow bruiser — defend / heavy swing. */
+export const RUIN_GNOLL: ThinEnemy = {
+  id: 'ruin_gnoll',
+  name: '废墟豺狼人',
+  atk: 10,
+  def: 7,
+  hp: 28,
+};
+
+/** Mid-tier foe for elite tiles. */
+export const TEST_ELITE: ThinEnemy = {
+  id: 'test_elite',
+  name: '石卫队长',
+  atk: 13,
+  def: 6,
+  hp: 36,
+};
+
+export const TEST_BOSS: ThinEnemy = {
+  id: 'test_boss',
+  name: '外域守卫',
+  atk: 18,
+  def: 10,
+  hp: 50,
+};
+
+/** @deprecated alias — prefer TEST_SLIME */
+export const TEST_ENEMY = TEST_SLIME;
+
+/** Pool for normal / ambush encounters. */
+export const MINOR_ENEMIES: readonly ThinEnemy[] = [
+  TEST_SLIME,
+  CAVE_BAT,
+  EMBER_MITE,
+  RUIN_GNOLL,
+];
+
+export function enemyById(id: string): ThinEnemy | undefined {
+  const all = [...MINOR_ENEMIES, TEST_ELITE, TEST_BOSS];
+  return all.find((e) => e.id === id);
+}

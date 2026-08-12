@@ -1,0 +1,463 @@
+import { create } from 'zustand';
+
+import { chooseEventOption, type ChooseEventResult } from '@/game/event/chooseEventOption';
+import {
+  beginDuel,
+  cancelBattlePending,
+  type BeginDuelResult,
+} from '@/game/battle/duel/beginDuel';
+import { duelAct, type DuelActResult } from '@/game/battle/duel/duelAct';
+import type { DuelCommand } from '@/game/battle/duel/duelAct';
+import {
+  defaultDeckFromOwned,
+  setBattleDeck,
+  type SetDeckResult,
+} from '@/game/deck/editDeck';
+import { useItem, type UseItemResult } from '@/game/items/useItem';
+import { DEMO_MAP } from '@/game/map/demo';
+import { prepareRunDungeon } from '@/game/map/generateDungeon';
+import {
+  applyMove,
+  resolveEvent,
+  turnInPlace,
+  type ApplyMoveResult,
+} from '@/game/player/behaviours/applyMove';
+import type { Direction } from '@/game/player/behaviours/movement';
+import { startOnMap } from '@/game/player/startOnMap';
+import type { InMapStatus } from '@/game/player/status/inMapStatus';
+import { buyShopOffer, type BuyShopResult } from '@/game/shop/buyShopOffer';
+import {
+  cancelMapTravel,
+  confirmMapTravel,
+  type TravelResult,
+} from '@/game/player/travelToMap';
+import { ensureSpellFieldAvailability } from '@/game/cards/ensureSpellField';
+import {
+  confirmCardDraft,
+  skipCardDraft,
+  type ApplyDraftResult,
+} from '@/game/cards/cardDraft';
+import { beginGameOver, isRunFailed } from '@/game/run/gameOver';
+import { debugZeroHealth } from '@/game/run/debugZeroHealth';
+import { debugClearRun } from '@/game/run/debugClearRun';
+import {
+  choosePathNode,
+  type ChoosePathResult,
+} from '@/game/run/path/pathOps';
+import {
+  clearRunSave,
+  peekRunSaveMeta,
+  readRunSave,
+  type SaveSlotId,
+  writeRunSave,
+} from '@/storage/runSaveIO';
+import type { RunSaveMeta } from '@/storage/runSave';
+
+export type Difficulty = 'pilgrim' | 'delver' | 'nightmare';
+
+type ExploreStore = {
+  status: InMapStatus | null;
+  lastError: string | null;
+  /** Disk slot summary for the title screen (null = none / unknown). */
+  saveMeta: RunSaveMeta | null;
+  saveReady: boolean;
+  selectedSaveId: SaveSlotId | null;
+  activeSaveSlot: SaveSlotId;
+
+  refreshSaveMeta: () => Promise<void>;
+  selectSave: (saveId: SaveSlotId | null) => void;
+  /** Fresh run from the title screen (clears prior session + disk). */
+  beginRun: (difficulty?: Difficulty) => Promise<boolean>;
+  /** Load disk slot into memory. */
+  continueRun: () => Promise<boolean>;
+  /** Flush current run to disk immediately (e.g. leave to menu). */
+  persistNow: () => Promise<void>;
+  /** Resume or start if idle; does not wipe an existing run. */
+  startDemo: () => boolean;
+  resetDemo: () => boolean;
+  /** Dev harness: force HP/LP to 0 (lose settle or game over). */
+  debugZeroHealth: () => void;
+  /** Dev harness: open victory surface. */
+  debugClearRun: () => void;
+  move: (direction: Direction) => ApplyMoveResult | null;
+  /** Face a direction without stepping (FP controls). */
+  turn: (facing: Direction) => void;
+  resolve: () => { before: InMapStatus; after: InMapStatus } | null;
+  buy: (offerId: string) => BuyShopResult | null;
+  duel: (command: DuelCommand) => DuelActResult | null;
+  setDeck: (deck: string[]) => SetDeckResult | null;
+  startPendingDuel: () => BeginDuelResult | null;
+  cancelPendingBattle: () => void;
+  confirmTravel: () => TravelResult | null;
+  cancelTravel: () => void;
+  confirmDraft: (picks: string[]) => ApplyDraftResult | null;
+  skipDraft: () => void;
+  choosePath: (nodeId: string) => ChoosePathResult | null;
+  /** Clear finished/failed run from memory + disk. */
+  acknowledgeGameOver: () => Promise<void>;
+  acknowledgeRunClear: () => Promise<void>;
+  chooseEvent: (choiceId: string) => ChooseEventResult | null;
+  useBagItem: (itemId: string) => UseItemResult | null;
+  clearError: () => void;
+};
+
+const STARTER_MEMENTOS = [
+  'memento_ember',
+  'memento_shade',
+  'memento_link',
+  'memento_ember',
+  'memento_shade',
+  'memento_iron',
+  'spell_spark',
+  'spell_ward',
+  'field_embers',
+];
+const STARTER_ITEMS = ['item_potion', 'item_ration'];
+const STARTER_DECK = defaultDeckFromOwned(STARTER_MEMENTOS);
+
+function starterCarry() {
+  return {
+    mementos: [...STARTER_MEMENTOS],
+    battleDeck: [...STARTER_DECK],
+    backpack: [...STARTER_ITEMS],
+  };
+}
+
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+function schedulePersist(status: InMapStatus, slotId: SaveSlotId) {
+  // Terminal run surfaces must not overwrite the slot as resumable.
+  if (status.health <= 0) return;
+  if (status.phase.kind === 'resolving' && status.phase.gameOver) return;
+  if (status.phase.kind === 'resolving' && status.phase.runClear) return;
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    void writeRunSave(status, slotId).catch(() => {
+      // Non-fatal: keep playing if disk write fails
+    });
+  }, 350);
+}
+
+async function wipeEndedRun(
+  set: (
+    partial:
+      | Partial<ExploreStore>
+      | ((state: ExploreStore) => Partial<ExploreStore>),
+  ) => void,
+) {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  await clearRunSave(useExploreStore.getState().activeSaveSlot).catch(() => undefined);
+  set({ status: null, lastError: null, saveMeta: null, saveReady: true });
+}
+
+function commitStatus(status: InMapStatus, extra?: Partial<ExploreStore>) {
+  schedulePersist(status, useExploreStore.getState().activeSaveSlot);
+  useExploreStore.setState({ status, lastError: null, ...extra });
+}
+
+export const useExploreStore = create<ExploreStore>((set, get) => ({
+  status: null,
+  lastError: null,
+  saveMeta: null,
+  saveReady: false,
+  selectedSaveId: null,
+  activeSaveSlot: 'slot1',
+
+  selectSave: (saveId) => set({ selectedSaveId: saveId }),
+
+  refreshSaveMeta: async () => {
+    try {
+      const meta = await peekRunSaveMeta();
+      set({ saveMeta: meta, saveReady: true });
+    } catch {
+      set({ saveMeta: null, saveReady: true });
+    }
+  },
+
+  beginRun: async (difficulty: Difficulty = 'delver') => {
+    const targetSlot = get().selectedSaveId ?? 'slot1';
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+    await clearRunSave(targetSlot).catch(() => undefined);
+    const seed =
+      (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+    const preset = {
+      pilgrim: {
+        roomCount: 12,
+        health: 120,
+        stamina: 120,
+        duelRules: { mentalLoad: 4, handLimit: 6 },
+      },
+      delver: {
+        roomCount: 16,
+        health: 100,
+        stamina: 100,
+        duelRules: {},
+      },
+      nightmare: {
+        roomCount: 20,
+        health: 80,
+        stamina: 85,
+        duelRules: { mentalLoad: 2, handLimit: 4 },
+      },
+    }[difficulty];
+    const dungeon = prepareRunDungeon(seed, {
+      floor: 1,
+      roomCount: preset.roomCount,
+    });
+    const result = startOnMap(dungeon.id, {}, {
+      ...starterCarry(),
+      health: preset.health,
+      stamina: preset.stamina,
+      duelRules: preset.duelRules,
+    });
+    if (!result.ok) {
+      set({ lastError: result.reason, saveMeta: null, selectedSaveId: null });
+      return false;
+    }
+    const withSeed = { ...result.status, seed };
+    set({ activeSaveSlot: targetSlot });
+    commitStatus(withSeed, {
+      saveMeta: null,
+      selectedSaveId: null,
+      activeSaveSlot: targetSlot,
+    });
+    await writeRunSave(withSeed, targetSlot).catch(() => undefined);
+    const meta = await peekRunSaveMeta(targetSlot).catch(() => null);
+    set({ saveMeta: meta, saveReady: true, activeSaveSlot: targetSlot });
+    return true;
+  },
+
+  continueRun: async () => {
+    const slotId = get().selectedSaveId ?? get().activeSaveSlot;
+    const loaded = await readRunSave(slotId);
+    if (!loaded.ok) {
+      set({ lastError: loaded.reason });
+      return false;
+    }
+    let status = ensureSpellFieldAvailability(loaded.save.status);
+    if (isRunFailed(status)) {
+      status = beginGameOver(status, { reason: 'lp_zero' });
+      await clearRunSave(slotId).catch(() => undefined);
+      set({
+        status,
+        lastError: null,
+        saveMeta: null,
+        saveReady: true,
+      });
+      return true;
+    }
+    set({ activeSaveSlot: slotId });
+    commitStatus(status, {
+      saveMeta: loaded.meta,
+      saveReady: true,
+      selectedSaveId: null,
+      activeSaveSlot: slotId,
+    });
+    return true;
+  },
+
+  persistNow: async () => {
+    const { status } = get();
+    if (!status) return;
+    if (status.health <= 0) return;
+    if (status.phase.kind === 'resolving' && status.phase.gameOver) return;
+    if (status.phase.kind === 'resolving' && status.phase.runClear) return;
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+    const slotId = get().activeSaveSlot;
+    await writeRunSave(status, slotId);
+    const meta = await peekRunSaveMeta(slotId).catch(() => null);
+    set({ saveMeta: meta });
+  },
+
+  startDemo: () => {
+    if (get().status) {
+      const patched = ensureSpellFieldAvailability(get().status!);
+      if (patched !== get().status) commitStatus(patched);
+      return true;
+    }
+    const result = startOnMap(DEMO_MAP.id, {}, starterCarry());
+    if (!result.ok) {
+      set({ lastError: result.reason });
+      return false;
+    }
+    commitStatus(ensureSpellFieldAvailability(result.status));
+    return true;
+  },
+
+  resetDemo: () => {
+    const current = get().status;
+    const result = startOnMap(DEMO_MAP.id, current?.mapProgress ?? {}, {
+      money: 0,
+      experience: 0,
+      backpack: [...STARTER_ITEMS],
+      mementos: [...STARTER_MEMENTOS],
+      battleDeck: [...STARTER_DECK],
+      health: 100,
+      stamina: 100,
+      level: 1,
+    });
+    if (!result.ok) {
+      set({ lastError: result.reason });
+      return false;
+    }
+    commitStatus(result.status);
+    return true;
+  },
+
+  debugZeroHealth: () => {
+    const { status } = get();
+    if (!status) return;
+    commitStatus(debugZeroHealth(status));
+  },
+
+  debugClearRun: () => {
+    const { status } = get();
+    if (!status) return;
+    commitStatus(debugClearRun(status));
+  },
+
+  move: (direction) => {
+    const { status } = get();
+    if (!status) return null;
+    const result = applyMove(status, direction);
+    commitStatus(result.status);
+    return result;
+  },
+
+  turn: (facing) => {
+    const { status } = get();
+    if (!status) return;
+    commitStatus(turnInPlace(status, facing));
+  },
+
+  resolve: () => {
+    const { status } = get();
+    if (!status || status.phase.kind !== 'resolving') return null;
+    const before = status;
+    const after = resolveEvent(status);
+    commitStatus(after);
+    return { before, after };
+  },
+
+  buy: (offerId) => {
+    const { status } = get();
+    if (!status) return null;
+    const result = buyShopOffer(status, offerId);
+    commitStatus(result.status);
+    return result;
+  },
+
+  duel: (command) => {
+    const { status } = get();
+    if (!status) return null;
+    const result = duelAct(status, command);
+    commitStatus(result.status);
+    return result;
+  },
+
+  setDeck: (deck) => {
+    const { status } = get();
+    if (!status) return null;
+    const result = setBattleDeck(status, deck);
+    commitStatus(result.status);
+    return result;
+  },
+
+  startPendingDuel: () => {
+    const { status } = get();
+    if (!status) return null;
+    const result = beginDuel(status);
+    commitStatus(result.status);
+    return result;
+  },
+
+  cancelPendingBattle: () => {
+    const { status } = get();
+    if (!status) return;
+    commitStatus(cancelBattlePending(status));
+  },
+
+  confirmTravel: () => {
+    const { status } = get();
+    if (!status) return null;
+    const result = confirmMapTravel(status);
+    if (result.ok) {
+      commitStatus(result.status);
+    } else {
+      set({ lastError: result.reason });
+    }
+    return result;
+  },
+
+  cancelTravel: () => {
+    const { status } = get();
+    if (!status) return;
+    commitStatus(cancelMapTravel(status));
+  },
+
+  confirmDraft: (picks) => {
+    const { status } = get();
+    if (!status) return null;
+    const result = confirmCardDraft(status, picks);
+    if (result.ok) {
+      commitStatus(result.status);
+    } else {
+      set({ lastError: result.reason });
+    }
+    return result;
+  },
+
+  skipDraft: () => {
+    const { status } = get();
+    if (!status) return;
+    commitStatus(skipCardDraft(status));
+  },
+
+  choosePath: (nodeId) => {
+    const { status } = get();
+    if (!status) return null;
+    const result = choosePathNode(status, nodeId);
+    if (result.ok) {
+      commitStatus(result.status);
+    } else {
+      set({ lastError: result.reason });
+    }
+    return result;
+  },
+
+  acknowledgeGameOver: async () => {
+    await wipeEndedRun(set);
+  },
+
+  acknowledgeRunClear: async () => {
+    await wipeEndedRun(set);
+  },
+
+  chooseEvent: (choiceId) => {
+    const { status } = get();
+    if (!status) return null;
+    const result = chooseEventOption(status, choiceId);
+    commitStatus(result.status);
+    return result;
+  },
+
+  useBagItem: (itemId) => {
+    const { status } = get();
+    if (!status) return null;
+    const result = useItem(status, itemId);
+    commitStatus(result.status);
+    return result;
+  },
+
+  clearError: () => set({ lastError: null }),
+}));

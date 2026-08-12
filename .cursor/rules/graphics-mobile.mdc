@@ -1,0 +1,15 @@
+---
+description: FP/graphics work must stay mobile-first (GLES)
+globs: src/engine/fp/**/*,src/components/FirstPerson*.tsx,src/components/fp/**/*
+alwaysApply: false
+---
+
+# 图形引擎：移动端优先
+
+修改第一人称或着色器时：
+
+1. 默认管线保持 **CPU DDA → expo-gl 轻量绘制**（见 `mobilePolicy.ts`）。
+2. 不要把全屏片元 raycast 设为手机默认路径。
+3. 列数走 `fpColumnBudget`；新 GPU 效果优先贴图/雾/明暗，并考虑中低端机。
+4. GLSL 按 WebGL1 / ES2 可写子集；以真机为准。
+5. 先读 https://docs.expo.dev/versions/v57.0.0/sdk/gl-view/ 。
