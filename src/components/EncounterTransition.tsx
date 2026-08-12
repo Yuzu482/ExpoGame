@@ -8,7 +8,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { playSfx } from '@/audio/sfx';
+import { playSfx } from '../audio/sfx';
 
 type Props = {
   cameraTurn: Animated.Value;

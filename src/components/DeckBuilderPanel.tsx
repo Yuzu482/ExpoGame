@@ -6,14 +6,14 @@ import {
   canAddToDeck,
   countIds,
   validateBattleDeck,
-} from '@/game/deck/editDeck';
+} from '../game/deck/editDeck';
 import {
   cardKindLabel,
   getCard,
   isKnownCard,
-} from '@/game/cards/registry';
-import { describeBeastEffects } from '@/game/memento/defs';
-import { colors } from '@/theme/colors';
+} from '../game/cards/registry';
+import { describeBeastEffects } from '../game/memento/defs';
+import { colors } from '../theme/colors';
 
 type Props = {
   visible: boolean;

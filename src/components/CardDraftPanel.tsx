@@ -1,9 +1,9 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { CardDraftOffer } from '@/game/cards/cardDraft';
-import { cardKindLabel, getCard } from '@/game/cards/registry';
-import { colors } from '@/theme/colors';
+import type { CardDraftOffer } from '../game/cards/cardDraft';
+import { cardKindLabel, getCard } from '../game/cards/registry';
+import { colors } from '../theme/colors';
 
 type Props = {
   visible: boolean;

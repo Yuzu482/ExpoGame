@@ -1,4 +1,4 @@
-import { router, useRootNavigationState } from 'expo-router';
+﻿import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
@@ -13,41 +13,41 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DeckBuilderPanel } from '@/components/DeckBuilderPanel';
-import { EncounterTransition } from '@/components/EncounterTransition';
-import { GridDuelPanel } from '@/components/GridDuelPanel';
-import { EventPanel } from '@/components/EventPanel';
-import { InventoryPanel } from '@/components/InventoryPanel';
-import { CardDraftPanel } from '@/components/CardDraftPanel';
-import { GameOverPanel } from '@/components/GameOverPanel';
-import { GameArrivalTransition } from '@/components/GameArrivalTransition';
-import { RunClearPanel } from '@/components/RunClearPanel';
-import { PathSelectPanel } from '@/components/PathSelectPanel';
-import { FirstPersonGlStage } from '@/components/FirstPersonGlStage';
-import { FpDebugPanel } from '@/components/FpDebugPanel';
-import { MapTravelSurface } from '@/components/MapTravelSurface';
-import { PreBattleDeckSurface } from '@/components/PreBattleDeckSurface';
-import { SettlementPanel } from '@/components/SettlementPanel';
-import { ShopPanel } from '@/components/ShopPanel';
-import type { DuelCommand } from '@/game/battle/duel/duelAct';
-import { turnLeft, turnRight } from '@/engine/fp';
+import { DeckBuilderPanel } from '../components/DeckBuilderPanel';
+import { EncounterTransition } from '../components/EncounterTransition';
+import { GridDuelPanel } from '../components/GridDuelPanel';
+import { EventPanel } from '../components/EventPanel';
+import { InventoryPanel } from '../components/InventoryPanel';
+import { CardDraftPanel } from '../components/CardDraftPanel';
+import { GameOverPanel } from '../components/GameOverPanel';
+import { GameArrivalTransition } from '../components/GameArrivalTransition';
+import { RunClearPanel } from '../components/RunClearPanel';
+import { PathSelectPanel } from '../components/PathSelectPanel';
+import { FirstPersonGlStage } from '../components/FirstPersonGlStage';
+import { FpDebugPanel } from '../components/FpDebugPanel';
+import { MapTravelSurface } from '../components/MapTravelSurface';
+import { PreBattleDeckSurface } from '../components/PreBattleDeckSurface';
+import { SettlementPanel } from '../components/SettlementPanel';
+import { ShopPanel } from '../components/ShopPanel';
+import type { DuelCommand } from '../game/battle/duel/duelAct';
+import { turnLeft, turnRight } from '../engine/fp';
 import {
   defaultFpDebugOverrides,
   degToRad,
   type FpDebugOverrides,
-} from '@/engine/fp/fpDebug';
-import { DEFAULT_EXPLORE_THEME } from '@/game/art/themes';
-import { getMap } from '@/game/map/mapRegistry';
-import type { BlockType } from '@/game/map/mapRule';
-import { withRuntimeBlocks } from '@/game/map/runtimeMap';
-import { getBlockAt, type Direction } from '@/game/player/behaviours/movement';
-import { useExploreLayout } from '@/platform/useExploreLayout';
-import { useFpKeyboard } from '@/platform/useFpKeyboard';
-import { useFpViewMotion } from '@/platform/useFpViewMotion';
-import { useExploreStore } from '@/store/exploreStore';
-import { colors } from '@/theme/colors';
-import { playSfx } from '@/audio/sfx';
-import { startBattleMusic, stopBattleMusic } from '@/audio/music';
+} from '../engine/fp/fpDebug';
+import { DEFAULT_EXPLORE_THEME } from '../game/art/themes';
+import { getMap } from '../game/map/mapRegistry';
+import type { BlockType } from '../game/map/mapRule';
+import { withRuntimeBlocks } from '../game/map/runtimeMap';
+import { getBlockAt, type Direction } from '../game/player/behaviours/movement';
+import { useExploreLayout } from '../platform/useExploreLayout';
+import { useFpKeyboard } from '../platform/useFpKeyboard';
+import { useFpViewMotion } from '../platform/useFpViewMotion';
+import { useExploreStore } from '../store/exploreStore';
+import { colors } from '../theme/colors';
+import { playSfx } from '../audio/sfx';
+import { startBattleMusic, stopBattleMusic } from '../audio/music';
 
 const GLYPH: Record<BlockType, string> = {
   wall: '#',
@@ -87,7 +87,6 @@ type Props = {
  */
 export function ExplorePlay({ debug = false }: Props) {
   const insets = useSafeAreaInsets();
-  const rootNavigationState = useRootNavigationState();
   const status = useExploreStore((s) => s.status);
   const lastError = useExploreStore((s) => s.lastError);
   const startDemo = useExploreStore((s) => s.startDemo);
@@ -213,10 +212,6 @@ export function ExplorePlay({ debug = false }: Props) {
   });
 
   useEffect(() => {
-    // Expo Router mounts the route component before the root navigator is
-    // ready on web and occasionally on cold native launches. Do not redirect
-    // until the navigation state has a key.
-    if (!rootNavigationState?.key) return;
     if (status || runEnded) return;
     if (debug) {
       startDemo();
@@ -224,7 +219,7 @@ export function ExplorePlay({ debug = false }: Props) {
     }
     // Formal `/game` with no active run — do not invent a session.
     router.replace('/mainmenu');
-  }, [rootNavigationState?.key, status, startDemo, runEnded, debug]);
+  }, [status, startDemo, runEnded, debug]);
 
   useEffect(() => {
     if (debug && lastError) pushLog(`store error: ${lastError}`);

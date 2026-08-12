@@ -1,7 +1,7 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { ShopOffer } from '@/game/shop/catalog';
-import { colors } from '@/theme/colors';
+import type { ShopOffer } from '../game/shop/catalog';
+import { colors } from '../theme/colors';
 
 type Props = {
   visible: boolean;

@@ -1,4 +1,4 @@
-import type { ExploreTheme } from '@/game/art/themes/themeTypes';
+import type { ExploreTheme } from '../../../game/art/themes/themeTypes';
 
 /**
  * Stratum-1 Yggdrasil grove (procedural placeholders).
@@ -10,12 +10,12 @@ export const YGGDRASIL_GROVE: ExploreTheme = {
   label: '世界树 · 一层绿野',
   clearColor: [0.55, 0.68, 0.72, 1],
   textures: {
-    wallStone: require('@/assets/themes/yggdrasil-grove/wall_stone.png'),
-    wallMoss: require('@/assets/themes/yggdrasil-grove/wall_moss.png'),
-    wallWood: require('@/assets/themes/yggdrasil-grove/wall_wood.png'),
-    floorMoss: require('@/assets/themes/yggdrasil-grove/floor_moss.png'),
-    nodesAtlas: require('@/assets/themes/yggdrasil-grove/nodes_atlas.png'),
-    propsAtlas: require('@/assets/themes/yggdrasil-grove/props_atlas.png'),
+    wallStone: require('../../../assets/themes/yggdrasil-grove/wall_stone.png'),
+    wallMoss: require('../../../assets/themes/yggdrasil-grove/wall_moss.png'),
+    wallWood: require('../../../assets/themes/yggdrasil-grove/wall_wood.png'),
+    floorMoss: require('../../../assets/themes/yggdrasil-grove/floor_moss.png'),
+    nodesAtlas: require('../../../assets/themes/yggdrasil-grove/nodes_atlas.png'),
+    propsAtlas: require('../../../assets/themes/yggdrasil-grove/props_atlas.png'),
   },
   look: {
     skyZenith: [0.45, 0.68, 0.82],

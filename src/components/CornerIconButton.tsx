@@ -15,8 +15,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { colors } from '@/theme/colors';
-import { triggerHaptic } from '@/platform/haptics';
+import { colors } from '../theme/colors';
+import { triggerHaptic } from '../platform/haptics';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 

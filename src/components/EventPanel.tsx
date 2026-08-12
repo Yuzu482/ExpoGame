@@ -1,7 +1,7 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { MapScriptEvent } from '@/game/event/demoEvent';
-import { colors } from '@/theme/colors';
+import type { MapScriptEvent } from '../game/event/demoEvent';
+import { colors } from '../theme/colors';
 
 type Props = {
   visible: boolean;

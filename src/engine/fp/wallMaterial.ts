@@ -1,4 +1,4 @@
-import type { BlockType } from '@/game/map/mapRule';
+import type { BlockType } from '../../game/map/mapRule';
 
 /**
  * Hit-cell partition material (packed into column A high bits).

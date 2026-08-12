@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 
-import { useSettingsStore, type HapticIntensity } from '@/store/settingsStore';
+import { useSettingsStore, type HapticIntensity } from '../store/settingsStore';
 
 export async function triggerHaptic(kind: 'light' | 'medium' | 'heavy' = 'light') {
   if (Platform.OS === 'web') return;

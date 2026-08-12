@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   aaShortLabel,
   type FpAaMode,
-} from '@/engine/fp/aaModes';
+} from '../engine/fp/aaModes';
 import {
   FP_DEBUG_AA_MODES,
   FP_DEBUG_COLUMN_PRESETS,
@@ -13,8 +13,8 @@ import {
   nudgeColumns,
   nudgeFovDeg,
   type FpDebugOverrides,
-} from '@/engine/fp/fpDebug';
-import { colors } from '@/theme/colors';
+} from '../engine/fp/fpDebug';
+import { colors } from '../theme/colors';
 
 type Props = {
   value: FpDebugOverrides;

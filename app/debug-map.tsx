@@ -1,4 +1,4 @@
-import { DemoMapDebug } from '@/dev/DemoMapDebug';
+import { DemoMapDebug } from '../src/dev/DemoMapDebug';
 
 /**
  * Dev harness: may auto-start a disposable session; Reset / 清空血量 / 一键通关.

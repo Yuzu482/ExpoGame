@@ -30,17 +30,17 @@ import {
   phaseLabel,
   type GridDuelSession,
   type GridLogLine,
-} from '@/game/battle/grid';
-import { cardKindLabel, getCard } from '@/game/cards/registry';
-import { stackBackpack } from '@/game/items/defs';
-import { colors } from '@/theme/colors';
-import { triggerHaptic } from '@/platform/haptics';
-import { isPhoneLandscapeViewport } from '@/platform/mobileLayout';
+} from '../game/battle/grid';
+import { cardKindLabel, getCard } from '../game/cards/registry';
+import { stackBackpack } from '../game/items/defs';
+import { colors } from '../theme/colors';
+import { triggerHaptic } from '../platform/haptics';
+import { isPhoneLandscapeViewport } from '../platform/mobileLayout';
 import {
   BattleArenaStage,
   type BattleArenaFrame,
-} from '@/components/BattleArenaStage';
-import { DraggableBattleCard } from '@/components/DraggableBattleCard';
+} from '../components/BattleArenaStage';
+import { DraggableBattleCard } from '../components/DraggableBattleCard';
 
 type Props = {
   visible: boolean;

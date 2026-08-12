@@ -1,57 +1,57 @@
 import { create } from 'zustand';
 
-import { chooseEventOption, type ChooseEventResult } from '@/game/event/chooseEventOption';
+import { chooseEventOption, type ChooseEventResult } from '../game/event/chooseEventOption';
 import {
   beginDuel,
   cancelBattlePending,
   type BeginDuelResult,
-} from '@/game/battle/duel/beginDuel';
-import { duelAct, type DuelActResult } from '@/game/battle/duel/duelAct';
-import type { DuelCommand } from '@/game/battle/duel/duelAct';
+} from '../game/battle/duel/beginDuel';
+import { duelAct, type DuelActResult } from '../game/battle/duel/duelAct';
+import type { DuelCommand } from '../game/battle/duel/duelAct';
 import {
   defaultDeckFromOwned,
   setBattleDeck,
   type SetDeckResult,
-} from '@/game/deck/editDeck';
-import { useItem, type UseItemResult } from '@/game/items/useItem';
-import { DEMO_MAP } from '@/game/map/demo';
-import { prepareRunDungeon } from '@/game/map/generateDungeon';
+} from '../game/deck/editDeck';
+import { useItem, type UseItemResult } from '../game/items/useItem';
+import { DEMO_MAP } from '../game/map/demo';
+import { prepareRunDungeon } from '../game/map/generateDungeon';
 import {
   applyMove,
   resolveEvent,
   turnInPlace,
   type ApplyMoveResult,
-} from '@/game/player/behaviours/applyMove';
-import type { Direction } from '@/game/player/behaviours/movement';
-import { startOnMap } from '@/game/player/startOnMap';
-import type { InMapStatus } from '@/game/player/status/inMapStatus';
-import { buyShopOffer, type BuyShopResult } from '@/game/shop/buyShopOffer';
+} from '../game/player/behaviours/applyMove';
+import type { Direction } from '../game/player/behaviours/movement';
+import { startOnMap } from '../game/player/startOnMap';
+import type { InMapStatus } from '../game/player/status/inMapStatus';
+import { buyShopOffer, type BuyShopResult } from '../game/shop/buyShopOffer';
 import {
   cancelMapTravel,
   confirmMapTravel,
   type TravelResult,
-} from '@/game/player/travelToMap';
-import { ensureSpellFieldAvailability } from '@/game/cards/ensureSpellField';
+} from '../game/player/travelToMap';
+import { ensureSpellFieldAvailability } from '../game/cards/ensureSpellField';
 import {
   confirmCardDraft,
   skipCardDraft,
   type ApplyDraftResult,
-} from '@/game/cards/cardDraft';
-import { beginGameOver, isRunFailed } from '@/game/run/gameOver';
-import { debugZeroHealth } from '@/game/run/debugZeroHealth';
-import { debugClearRun } from '@/game/run/debugClearRun';
+} from '../game/cards/cardDraft';
+import { beginGameOver, isRunFailed } from '../game/run/gameOver';
+import { debugZeroHealth } from '../game/run/debugZeroHealth';
+import { debugClearRun } from '../game/run/debugClearRun';
 import {
   choosePathNode,
   type ChoosePathResult,
-} from '@/game/run/path/pathOps';
+} from '../game/run/path/pathOps';
 import {
   clearRunSave,
   peekRunSaveMeta,
   readRunSave,
   type SaveSlotId,
   writeRunSave,
-} from '@/storage/runSaveIO';
-import type { RunSaveMeta } from '@/storage/runSave';
+} from '../storage/runSaveIO';
+import type { RunSaveMeta } from '../storage/runSave';
 
 export type Difficulty = 'pilgrim' | 'delver' | 'nightmare';
 

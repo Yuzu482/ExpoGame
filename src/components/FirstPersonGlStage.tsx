@@ -5,9 +5,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import {
   aaShortLabel,
   type FpAaMode,
-} from '@/engine/fp/aaModes';
-import { packColumnTexels, COLUMN_DIST_SCALE } from '@/engine/fp/columnTexel';
-import { collectMapProps } from '@/engine/fp/collectMapProps';
+} from '../engine/fp/aaModes';
+import { packColumnTexels, COLUMN_DIST_SCALE } from '../engine/fp/columnTexel';
+import { collectMapProps } from '../engine/fp/collectMapProps';
 import {
   createFpGlState,
   paintFpFrame,
@@ -15,23 +15,23 @@ import {
   type FpCamUniforms,
   type FpGlState,
   type FpMapStrip,
-} from '@/engine/fp/fpGlRuntime';
-import { facingAngle, packMapTexels } from '@/engine/fp/mapTexel';
-import { FP_LENS_WARP, FP_MOBILE_FOV } from '@/engine/fp/mobilePolicy';
+} from '../engine/fp/fpGlRuntime';
+import { facingAngle, packMapTexels } from '../engine/fp/mapTexel';
+import { FP_LENS_WARP, FP_MOBILE_FOV } from '../engine/fp/mobilePolicy';
 import {
   buildRayFrame,
   buildRayFrameAt,
   cameraBasis,
-} from '@/engine/fp/raycast';
-import { loadThemeGlTextures } from '@/engine/fp/themeTextures';
+} from '../engine/fp/raycast';
+import { loadThemeGlTextures } from '../engine/fp/themeTextures';
 import {
   DEFAULT_EXPLORE_THEME,
   DEFAULT_THEME_LOOK,
   type ExploreTheme,
-} from '@/game/art/themes';
-import type { MapData } from '@/game/map/mapData';
-import type { Direction, Position } from '@/game/player/behaviours/movement';
-import { colors } from '@/theme/colors';
+} from '../game/art/themes';
+import type { MapData } from '../game/map/mapData';
+import type { Direction, Position } from '../game/player/behaviours/movement';
+import { colors } from '../theme/colors';
 
 type Props = {
   map: MapData;

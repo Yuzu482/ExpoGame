@@ -12,7 +12,7 @@ import { Asset } from 'expo-asset';
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
 import { Platform } from 'react-native';
 
-import type { ExploreTheme } from '@/game/art/themes/themeTypes';
+import type { ExploreTheme } from '../../game/art/themes/themeTypes';
 
 export type ThemeGlTextures = {
   wallStone: WebGLTexture;

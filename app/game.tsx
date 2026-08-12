@@ -1,4 +1,4 @@
-import { ExplorePlay } from '@/screens/ExplorePlay';
+import { ExplorePlay } from '../src/screens/ExplorePlay';
 
 /**
  * Formal play route.

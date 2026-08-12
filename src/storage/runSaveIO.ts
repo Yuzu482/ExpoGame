@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { InMapStatus } from '@/game/player/status/inMapStatus';
+import type { InMapStatus } from '../game/player/status/inMapStatus';
 
 import { RUN_SAVE_KEY } from './keys';
 import {

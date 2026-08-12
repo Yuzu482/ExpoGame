@@ -1,11 +1,11 @@
-import type { MapData } from '@/game/map/mapData';
-import { canWalk } from '@/game/map/mapRule';
+import type { MapData } from '../../game/map/mapData';
+import { canWalk } from '../../game/map/mapRule';
 import {
   getBlockAt,
   inBounds,
   type Direction,
   type Position,
-} from '@/game/player/behaviours/movement';
+} from '../../game/player/behaviours/movement';
 
 import { facingAngle } from './mapTexel';
 import { wallAccentAt, type WallAccentId } from './wallAccent';

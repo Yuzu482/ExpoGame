@@ -6,13 +6,13 @@
  * that facing picks the face whose outward normal points most toward the eye.
  */
 
-import type { MapData } from '@/game/map/mapData';
-import { canWalk } from '@/game/map/mapRule';
+import type { MapData } from '../../game/map/mapData';
+import { canWalk } from '../../game/map/mapRule';
 import {
   getBlockAt,
   inBounds,
   type Direction,
-} from '@/game/player/behaviours/movement';
+} from '../../game/player/behaviours/movement';
 
 /** 0 front · 1 right · 2 back · 3 left (clockwise from object forward). */
 export type PropFace = 0 | 1 | 2 | 3;

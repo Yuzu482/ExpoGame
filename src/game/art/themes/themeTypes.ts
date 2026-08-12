@@ -1,4 +1,4 @@
-import type { BlockType } from '@/game/map/mapRule';
+import type { BlockType } from '../../../game/map/mapRule';
 
 /**
  * Explore visual theme contract — no asset requires here

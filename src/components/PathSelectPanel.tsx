@@ -4,10 +4,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   availablePathNodeIds,
   getPathNode,
-} from '@/game/run/path/generatePath';
-import type { RunPath } from '@/game/run/path/types';
-import { PATH_NODE_LABEL } from '@/game/run/path/types';
-import { colors } from '@/theme/colors';
+} from '../game/run/path/generatePath';
+import type { RunPath } from '../game/run/path/types';
+import { PATH_NODE_LABEL } from '../game/run/path/types';
+import { colors } from '../theme/colors';
 
 type Props = {
   visible: boolean;

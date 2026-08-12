@@ -1,5 +1,5 @@
-import type { BlockType } from '@/game/map/mapRule';
-import type { Direction, Position } from '@/game/player/behaviours/movement';
+import type { BlockType } from '../../game/map/mapRule';
+import type { Direction, Position } from '../../game/player/behaviours/movement';
 
 /** What the eye sees in one forward cell. */
 export type FpSight =
