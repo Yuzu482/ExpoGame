@@ -8,9 +8,9 @@
 
 import type { ExploreTheme } from '../../../game/art/themes/themeTypes';
 
-// Snack branch placeholder: keep only the small app icon, not the game texture pack.
-const WALL = require('../../../../assets/icon.png');
-const FLOOR = require('../../../../assets/icon.png');
+// Snack smoke-test branch: no image assets are uploaded.
+const WALL = 0;
+const FLOOR = 0;
 
 export const STONE_RUINS: ExploreTheme = {
   id: 'stone-ruins',
@@ -23,8 +23,8 @@ export const STONE_RUINS: ExploreTheme = {
     wallWood: WALL,
     floorMoss: FLOOR,
     // Atlas still required by loader; shader ignores it when nodeFromFloor=1
-    nodesAtlas: require('../../../../assets/icon.png'),
-    propsAtlas: require('../../../../assets/icon.png'),
+    nodesAtlas: 0,
+    propsAtlas: 0,
   },
   look: {
     skyZenith: [0.14, 0.16, 0.2],
