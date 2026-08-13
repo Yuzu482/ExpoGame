@@ -12,8 +12,8 @@ import { GameEnterTransition } from '../components/GameEnterTransition';
 import { MenuBackdrop, MenuHeader, goToMainMenu } from '../components/MenuSurface';
 import { fadeOutMainMenuMusic } from '../audio/music';
 import { playSfx } from '../audio/sfx';
-import {
 import { replace } from '../nav/route';
+import {
   useExploreStore,
   type Difficulty,
 } from '../store/exploreStore';
