@@ -1,54 +1,6 @@
-import { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SplashScreen } from '../src/screens/Splash';
 
-import { colors } from '../src/theme/colors';
-
-const SPLASH_MS = 1600;
-
-/** Splash: brief hold, then replace to main menu (no back stack to splash). */
-export default function SplashScreen() {
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      router.replace('/mainmenu');
-    }, SPLASH_MS);
-    return () => clearTimeout(timer);
-  }, [router]);
-
-  return (
-    <View
-      style={[
-        styles.container,
-        { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 },
-      ]}
-    >
-      <Text style={styles.title}>ExpoGame</Text>
-      <Text style={styles.subtitle}>Loading…</Text>
-    </View>
-  );
+/** Route shell. Screen body lives in `src/screens/` so Snack can reuse it. */
+export default function Index() {
+  return <SplashScreen />;
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    paddingHorizontal: 24,
-    justifyContent: 'center',
-    gap: 12,
-  },
-  title: {
-    color: colors.ink,
-    fontSize: 36,
-    fontWeight: '700',
-    letterSpacing: 1,
-  },
-  subtitle: {
-    color: colors.inkMuted,
-    fontSize: 16,
-    lineHeight: 24,
-  },
-});

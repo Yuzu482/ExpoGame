@@ -10,14 +10,21 @@ export type SfxId =
   | 'attack'
   | 'hit';
 
+/**
+ * Filenames are ASCII slugs without spaces — the original vendor names carried
+ * spaces, which is a known source of asset-resolution breakage on Snack.
+ * Source clips were 96 kHz / 24-bit stereo WAV (~1.9 MB each); shipped here as
+ * 44.1 kHz mono 96 kbps MP3 (~31 KB each). Original filenames and credits stay
+ * recorded in `assets/THIRD_PARTY.md`.
+ */
 const SOURCES: Record<SfxId, number> = {
-  uiClick: require('../../assets/sfx/UIClick_INTERFACE-Metallic Click_HY_PC-001.wav'),
-  denied: require('../../assets/sfx/UIMisc_INTERFACE-Denied_HY_PC-001.wav'),
-  encounter: require('../../assets/sfx/WHSH_MOVEMENT-Simple Whoosh_HY_PC-001.wav'),
-  battleEncounter: require('../../assets/sfx/MAGSpel_CAST-Sharp Summon_HY_PC-001.wav'),
-  chain: require('../../assets/sfx/DSGNSynth_BUFF-Bubbly Buff_HY_PC-001.wav'),
-  attack: require('../../assets/sfx/DSGNImpt_EXPLOSION-Electric Hit_HY_PC-001.wav'),
-  hit: require('../../assets/sfx/DSGNMisc_HIT-Hit Noise_HY_PC-001.wav'),
+  uiClick: require('../../assets/sfx/ui_click.mp3'),
+  denied: require('../../assets/sfx/denied.mp3'),
+  encounter: require('../../assets/sfx/encounter_whoosh.mp3'),
+  battleEncounter: require('../../assets/sfx/battle_summon.mp3'),
+  chain: require('../../assets/sfx/chain_buff.mp3'),
+  attack: require('../../assets/sfx/attack_impact.mp3'),
+  hit: require('../../assets/sfx/hit.mp3'),
 };
 
 let audioModeReady = false;

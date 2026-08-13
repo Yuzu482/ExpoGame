@@ -1,5 +1,5 @@
-import { router, type Href } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { replace } from '../nav/route';
 
 const DOT_COUNT = 264;
 
@@ -41,7 +41,7 @@ export function MenuHeader({ kicker, onBack, backLabel = 'MENU' }: MenuHeaderPro
 }
 
 export function goToMainMenu() {
-  router.replace('/mainmenu' as Href);
+  replace('mainmenu');
 }
 
 const styles = StyleSheet.create({

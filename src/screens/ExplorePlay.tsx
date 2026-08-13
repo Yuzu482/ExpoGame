@@ -1,4 +1,3 @@
-import { router, useRootNavigationState } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
@@ -48,6 +47,7 @@ import { useExploreStore } from '../store/exploreStore';
 import { colors } from '../theme/colors';
 import { playSfx } from '../audio/sfx';
 import { startBattleMusic, stopBattleMusic } from '../audio/music';
+import { replace } from '../nav/route';
 
 const GLYPH: Record<BlockType, string> = {
   wall: '#',
@@ -223,7 +223,7 @@ export function ExplorePlay({ debug = false }: Props) {
       return;
     }
     // Formal `/game` with no active run — do not invent a session.
-    router.replace('/mainmenu');
+    replace('mainmenu');
   }, [rootNavigationState?.key, status, startDemo, runEnded, debug]);
 
   useEffect(() => {
@@ -435,13 +435,13 @@ export function ExplorePlay({ debug = false }: Props) {
   const onAcknowledgeGameOver = async () => {
     setRunEnded(true);
     await useExploreStore.getState().acknowledgeGameOver();
-    router.replace('/mainmenu');
+    replace('mainmenu');
   };
 
   const onAcknowledgeRunClear = async () => {
     setRunEnded(true);
     await useExploreStore.getState().acknowledgeRunClear();
-    router.replace('/mainmenu');
+    replace('mainmenu');
   };
 
   const onChoosePath = (nodeId: string) => {
@@ -650,7 +650,7 @@ export function ExplorePlay({ debug = false }: Props) {
             void (async () => {
               await useExploreStore.getState().persistNow();
               await useExploreStore.getState().refreshSaveMeta();
-              router.replace('/mainmenu');
+              replace('mainmenu');
             })();
           }}
           accessibilityRole="button"

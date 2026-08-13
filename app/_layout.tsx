@@ -1,45 +1,41 @@
-import { Stack } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { MD3DarkTheme, PaperProvider } from 'react-native-paper';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { router, Stack, type Href } from 'expo-router';
 
-const paperTheme = {
-  ...MD3DarkTheme,
-  colors: {
-    ...MD3DarkTheme.colors,
-    primary: '#c6e0e4',
-    secondary: '#b7c89a',
-    surface: '#181d21',
-    surfaceVariant: '#242c31',
-    background: '#111417',
-    onSurface: '#eef3f3',
-    onSurfaceVariant: '#9aa8ad',
-    outline: 'rgba(225,234,235,0.22)',
-  },
+import { AppProviders } from '../src/AppRoot';
+import { setNavAdapter, type RouteName } from '../src/nav/route';
+
+/** Route name → expo-router href. Keep in sync with the files in `app/`. */
+const HREF: Record<RouteName, Href> = {
+  splash: '/' as Href,
+  mainmenu: '/mainmenu' as Href,
+  difficulty: '/difficulty' as Href,
+  saves: '/saves' as Href,
+  game: '/game' as Href,
 };
+
+/**
+ * Local dev runs on expo-router, so point the portable nav layer at it.
+ * Installed at module scope: screens may navigate before the first effect.
+ * Expo Snack never loads this file, so no adapter is installed there and the
+ * nav layer falls back to its own stack (see `src/nav/route.ts`).
+ */
+setNavAdapter({
+  push: (name) => router.push(HREF[name]),
+  replace: (name) => router.replace(HREF[name]),
+  back: () => {
+    if (router.canGoBack()) router.back();
+    else router.replace(HREF.mainmenu);
+  },
+});
 
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={styles.root}>
-      <SafeAreaProvider>
-        <PaperProvider theme={paperTheme}>
-          <StatusBar style="auto" />
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: '#111111' },
-            }}
-          />
-        </PaperProvider>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+    <AppProviders>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: '#111111' },
+        }}
+      />
+    </AppProviders>
   );
 }
-
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-});

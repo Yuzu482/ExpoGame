@@ -2,7 +2,7 @@
   "name": "expogame",
   "version": "1.0.0",
   "private": true,
-  "main": "expo-router/entry",
+  "main": "App.js",
   "scripts": {
     "start": "expo start",
     "start:tunnel": "expo start --tunnel",
