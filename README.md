@@ -4,6 +4,8 @@
 
 资产：`assets/maou_bgm_piano39.png` — 1,871,189 bytes；内容 SHA-256 应与原 MP3 分支资产相同，文件名扩展名不同。
 
+本地验证：`npx expo start --port 8093` 成功启动 Metro；原始 MP3 字节内容已通过 SHA-256 与基准核对。Snack 侧是否按扩展名或内容嗅探，必须以网页手动导入结果为准。
+
 差异证明：与 `debug-snack-single-mp3-1` 比较时，预期只有 `assets/maou_bgm_piano39.*` 的文件名/内容路径和对应 `require` 扩展名不同；本 README 是本对照分支新增的审计材料。原 MP3 分支保持不变。
 
 ## 待执行：Snack 侧手动测试
