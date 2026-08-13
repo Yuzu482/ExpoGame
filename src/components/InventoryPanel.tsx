@@ -1,7 +1,7 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { stackBackpack } from '@/game/items/defs';
-import { colors } from '@/theme/colors';
+import { stackBackpack } from '../game/items/defs';
+import { colors } from '../theme/colors';
 
 type Props = {
   visible: boolean;

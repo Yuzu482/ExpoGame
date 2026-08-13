@@ -9,14 +9,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GameEnterTransition } from '@/components/GameEnterTransition';
-import { MenuBackdrop, MenuHeader, goToMainMenu } from '@/components/MenuSurface';
-import { fadeOutMainMenuMusic } from '@/audio/music';
-import { playSfx } from '@/audio/sfx';
+import { GameEnterTransition } from '../src/components/GameEnterTransition';
+import { MenuBackdrop, MenuHeader, goToMainMenu } from '../src/components/MenuSurface';
+import { fadeOutMainMenuMusic } from '../src/audio/music';
+import { playSfx } from '../src/audio/sfx';
 import {
   useExploreStore,
   type Difficulty,
-} from '@/store/exploreStore';
+} from '../src/store/exploreStore';
 
 const OPTIONS: Array<{
   id: Difficulty;

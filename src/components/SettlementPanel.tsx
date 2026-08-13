@@ -1,8 +1,8 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { SettlementResult } from '@/game/settlement/types';
-import { colors } from '@/theme/colors';
+import type { SettlementResult } from '../game/settlement/types';
+import { colors } from '../theme/colors';
 
 const SOURCE_TITLE: Record<SettlementResult['source'], string> = {
   chest: 'Chest',

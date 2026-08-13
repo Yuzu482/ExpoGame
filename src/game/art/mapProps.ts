@@ -1,6 +1,6 @@
-import type { BlockType } from '@/game/map/mapRule';
-import { NODE_ATLAS, type NodeAtlasKey } from '@/game/art/nodeAtlas';
-import { PROP_FACES } from '@/game/art/propFacing';
+import type { BlockType } from '../map/mapRule';
+import { NODE_ATLAS, type NodeAtlasKey } from './nodeAtlas';
+import { PROP_FACES } from './propFacing';
 
 /**
  * World map props — 4 planar faces per object (front/right/back/left).

@@ -1,21 +1,21 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { BattleEncounter } from '@/game/battle/session';
+import type { BattleEncounter } from '../game/battle/session';
 import {
   DECK_MAX_SIZE,
   DECK_MIN_SIZE,
   canAddToDeck,
   countIds,
   validateBattleDeck,
-} from '@/game/deck/editDeck';
+} from '../game/deck/editDeck';
 import {
   cardKindLabel,
   getCard,
   isKnownCard,
-} from '@/game/cards/registry';
-import { describeBeastEffects } from '@/game/memento/defs';
-import { colors } from '@/theme/colors';
+} from '../game/cards/registry';
+import { describeBeastEffects } from '../game/memento/defs';
+import { colors } from '../theme/colors';
 
 type Props = {
   visible: boolean;

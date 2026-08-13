@@ -9,9 +9,9 @@ import {
   View,
 } from 'react-native';
 
-import type { GridUnit } from '@/game/battle/grid/types';
-import { DEFAULT_EXPLORE_THEME } from '@/game/art/themes';
-import type { ExploreTheme } from '@/game/art/themes/themeTypes';
+import type { GridUnit } from '../game/battle/grid/types';
+import { DEFAULT_EXPLORE_THEME } from '../game/art/themes';
+import type { ExploreTheme } from '../game/art/themes/themeTypes';
 
 export type BattleCameraMode = 'first_person' | 'tactical';
 

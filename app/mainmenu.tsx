@@ -12,16 +12,16 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CornerIconButton } from '@/components/CornerIconButton';
-import { GameEnterTransition } from '@/components/GameEnterTransition';
-import { MenuBackdrop } from '@/components/MenuSurface';
-import { startMainMenuMusic, stopMainMenuMusic } from '@/audio/music';
-import { fadeOutMainMenuMusic } from '@/audio/music';
-import { playSfx } from '@/audio/sfx';
-import { BREAKPOINT_WIDE } from '@/platform/useExploreLayout';
-import { useExploreStore } from '@/store/exploreStore';
-import { useSettingsStore, type HapticIntensity } from '@/store/settingsStore';
-import { colors } from '@/theme/colors';
+import { CornerIconButton } from '../src/components/CornerIconButton';
+import { GameEnterTransition } from '../src/components/GameEnterTransition';
+import { MenuBackdrop } from '../src/components/MenuSurface';
+import { startMainMenuMusic, stopMainMenuMusic } from '../src/audio/music';
+import { fadeOutMainMenuMusic } from '../src/audio/music';
+import { playSfx } from '../src/audio/sfx';
+import { BREAKPOINT_WIDE } from '../src/platform/useExploreLayout';
+import { useExploreStore } from '../src/store/exploreStore';
+import { useSettingsStore, type HapticIntensity } from '../src/store/settingsStore';
+import { colors } from '../src/theme/colors';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 type Locale = 'en' | 'zh';

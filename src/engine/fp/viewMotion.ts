@@ -1,4 +1,4 @@
-import type { Direction, Position } from '@/game/player/behaviours/movement';
+import type { Direction, Position } from '../../game/player/behaviours/movement';
 
 import { facingAngle } from './mapTexel';
 

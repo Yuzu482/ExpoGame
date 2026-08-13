@@ -16,10 +16,10 @@ import {
   listRunSaveMetas,
   SAVE_SLOT_IDS,
   type SaveSlotId,
-} from '@/storage/runSaveIO';
-import type { RunSaveMeta } from '@/storage/runSave';
-import { useExploreStore } from '@/store/exploreStore';
-import { MenuBackdrop, MenuHeader, goToMainMenu } from '@/components/MenuSurface';
+} from '../src/storage/runSaveIO';
+import type { RunSaveMeta } from '../src/storage/runSave';
+import { useExploreStore } from '../src/store/exploreStore';
+import { MenuBackdrop, MenuHeader, goToMainMenu } from '../src/components/MenuSurface';
 
 type SlotRowProps = {
   slotId: SaveSlotId;

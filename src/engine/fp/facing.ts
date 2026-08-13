@@ -1,4 +1,4 @@
-import type { Direction, Position } from '@/game/player/behaviours/movement';
+import type { Direction, Position } from '../../game/player/behaviours/movement';
 
 const DELTA: Record<Direction, Position> = {
   up: { x: 0, y: -1 },

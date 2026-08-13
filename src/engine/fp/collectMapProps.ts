@@ -9,14 +9,14 @@ import {
   MAP_PROP,
   mapPropKeyOf,
   mapPropKindRow,
-} from '@/game/art/mapProps';
+} from '../../game/art/mapProps';
 import {
   propFaceTowardEye,
   resolvePropFacing,
   type PropFace,
-} from '@/game/art/propFacing';
-import type { MapData } from '@/game/map/mapData';
-import { getBlockAt } from '@/game/player/behaviours/movement';
+} from '../../game/art/propFacing';
+import type { MapData } from '../../game/map/mapData';
+import { getBlockAt } from '../../game/player/behaviours/movement';
 import { FP_NEAR_CLIP } from './columnTexel';
 
 /** 0 = face sprite · 1 = ground shadow · 2 = stone pedestal */

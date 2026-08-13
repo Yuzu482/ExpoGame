@@ -9,8 +9,8 @@ import {
   shortestAngleDelta,
   type FpViewEye,
   type FpViewPose,
-} from '@/engine/fp/viewMotion';
-import type { Direction, Position } from '@/game/player/behaviours/movement';
+} from '../engine/fp/viewMotion';
+import type { Direction, Position } from '../game/player/behaviours/movement';
 
 export type FpViewMotion = {
   eye: FpViewEye;

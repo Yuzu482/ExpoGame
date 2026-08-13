@@ -1,4 +1,4 @@
-import { ExplorePlay } from '@/screens/ExplorePlay';
+import { ExplorePlay } from '../screens/ExplorePlay';
 
 /** @deprecated Prefer `@/screens/ExplorePlay`. */
 export function DemoMapDebug() {

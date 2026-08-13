@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
 import { PixelRatio, Platform, useWindowDimensions } from 'react-native';
 
-import { fpColumnBudget, FP_MOBILE_FOV } from '@/engine/fp/mobilePolicy';
+import { fpColumnBudget, FP_MOBILE_FOV } from '../engine/fp/mobilePolicy';
 import {
   isPhoneLandscapeViewport,
   phoneLandscapeScale,
-} from '@/platform/mobileLayout';
+} from './mobileLayout';
 
 /** Phone-first; tablet / desktop web get a wider play shell. */
 export const BREAKPOINT_WIDE = 768;

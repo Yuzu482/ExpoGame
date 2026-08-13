@@ -12,13 +12,13 @@ import {
   GuideLine,
   Poly,
   SvgSurface,
-} from '@/components/fp/CorridorSvg';
-import { polyPoints } from '@/components/fp/corridorSvgTypes';
-import type { FpDepthLayer, FpFrame } from '@/engine/fp';
-import { tileAccent } from '@/engine/fp';
-import { depthFog, planeAt, type FpPlane } from '@/engine/fp/perspective';
-import type { BlockType } from '@/game/map/mapRule';
-import { colors } from '@/theme/colors';
+} from './fp/CorridorSvg';
+import { polyPoints } from './fp/corridorSvgTypes';
+import type { FpDepthLayer, FpFrame } from '../engine/fp';
+import { tileAccent } from '../engine/fp';
+import { depthFog, planeAt, type FpPlane } from '../engine/fp/perspective';
+import type { BlockType } from '../game/map/mapRule';
+import { colors } from '../theme/colors';
 
 type Props = {
   frame: FpFrame;

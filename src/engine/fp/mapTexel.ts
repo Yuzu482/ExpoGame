@@ -1,6 +1,6 @@
-import type { MapData } from '@/game/map/mapData';
-import { canWalk, type BlockType } from '@/game/map/mapRule';
-import { getBlockAt, type Direction } from '@/game/player/behaviours/movement';
+import type { MapData } from '../../game/map/mapData';
+import { canWalk, type BlockType } from '../../game/map/mapRule';
+import { getBlockAt, type Direction } from '../../game/player/behaviours/movement';
 
 /** Facing → radians. 0 = +X (east/right), +π/2 = +Y (south/down). */
 export function facingAngle(facing: Direction): number {

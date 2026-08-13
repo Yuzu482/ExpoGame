@@ -1,12 +1,12 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { BattleEncounter } from '@/game/battle/thinBattle';
+import type { BattleEncounter } from '../game/battle/thinBattle';
 import {
   describeBeastEffects,
   getMemoryBeast,
   type MemoryBeastDef,
-} from '@/game/memento/defs';
-import { colors } from '@/theme/colors';
+} from '../game/memento/defs';
+import { colors } from '../theme/colors';
 
 type Props = {
   visible: boolean;

@@ -1,8 +1,8 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { RunClearState } from '@/game/run/runClear';
-import { colors } from '@/theme/colors';
+import type { RunClearState } from '../game/run/runClear';
+import { colors } from '../theme/colors';
 
 type Props = {
   visible: boolean;

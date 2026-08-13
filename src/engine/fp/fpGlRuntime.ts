@@ -16,13 +16,13 @@ import {
 } from './aaShaders';
 import { COLUMN_DIST_PACK_MAX, COLUMN_DIST_SCALE } from './columnTexel';
 import type { MapPropInstance } from './collectMapProps';
-import { MAP_PROP } from '@/game/art/mapProps';
+import { MAP_PROP } from '../../game/art/mapProps';
 import { PROP_FRAG, PROP_UNIFORM_NAMES, PROP_VERT } from './propShaders';
 import { SCENE_FRAG, SCENE_UNIFORM_NAMES } from './sceneShaders';
 import {
   DEFAULT_THEME_LOOK,
   type ThemeLook,
-} from '@/game/art/themes/themeTypes';
+} from '../../game/art/themes/themeTypes';
 import type { ThemeGlTextures } from './themeTextures';
 
 export type ColumnStrip = {

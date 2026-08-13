@@ -1,8 +1,8 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { GameOverState } from '@/game/run/gameOver';
-import { colors } from '@/theme/colors';
+import type { GameOverState } from '../game/run/gameOver';
+import { colors } from '../theme/colors';
 
 type Props = {
   visible: boolean;

@@ -1,6 +1,6 @@
-import type { MapData } from '@/game/map/mapData';
-import type { BlockType } from '@/game/map/mapRule';
-import { getBlockAt, inBounds } from '@/game/player/behaviours/movement';
+import type { MapData } from '../../game/map/mapData';
+import type { BlockType } from '../../game/map/mapRule';
+import { getBlockAt, inBounds } from '../../game/player/behaviours/movement';
 
 /**
  * Wall accent ids packed into column A (with side bit).
