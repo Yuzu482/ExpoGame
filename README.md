@@ -6,6 +6,8 @@
 
 本地验证：`npx expo start --port 8093` 成功启动 Metro；原始 MP3 字节内容已通过 SHA-256 与基准核对。Snack 侧是否按扩展名或内容嗅探，必须以网页手动导入结果为准。
 
+补充打包验证：`npx expo export --platform android --output-dir .expo-export` 失败，原始错误为 `assets\maou_bgm_piano39.png: unsupported file type: undefined`。这是预期的本地扩展名/内容不匹配证据，不能替代 Snack importer 结果。
+
 差异证明（本地 SHA-256/路径脚本核对）：功能文件集合均为 4 个（`App.js`、`app.json`、`package.json`、`assets/maou_bgm_piano39.*`）；`app.json` 与 `package.json` 与基准逐字节相同；`App.js` 只有 `.mp3` → `.png` 的必要引用变化；资产大小均为 1,871,189 bytes，重命名资产 SHA-256 与原 MP3 完全一致。本 README 与生成说明脚本是本对照分支新增的审计材料。原 MP3 分支保持不变。
 
 ## 待执行：Snack 侧手动测试
