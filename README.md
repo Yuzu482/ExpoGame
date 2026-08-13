@@ -1,0 +1,15 @@
+# Snack renamed-MP3 importer control
+
+独立 Snack Git importer 对照分支。资产字节内容保持原 MP3 不变，只把文件名扩展名改为 `.png`，用于区分 importer 按扩展名还是按内容嗅探。
+
+资产：`assets/maou_bgm_piano39.png` — 1,871,189 bytes；内容 SHA-256 应与原 MP3 分支资产相同，文件名扩展名不同。
+
+差异证明：与 `debug-snack-single-mp3-1` 比较时，预期只有 `assets/maou_bgm_piano39.*` 的文件名/内容路径和对应 `require` 扩展名不同；本 README 是本对照分支新增的审计材料。原 MP3 分支保持不变。
+
+## 待执行：Snack 侧手动测试
+
+| 分支名 | 资产字节数 | 是否报错 | 错误原文 | requestId |
+|---|---:|---|---|---|
+| debug-snack-single-png-1 | 1,871,189 |  |  |  |
+| debug-snack-single-mp3-1 | 1,871,189 |  |  |  |
+| debug-snack-single-mp3-renamed-1 | 1,871,189 |  |  |  |
