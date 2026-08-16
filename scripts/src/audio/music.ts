@@ -17,7 +17,7 @@ async function playTrack(source: number, volume: number) {
     activeSound = null;
   }
   await Audio.setAudioModeAsync({
-    playsInSilentMode: true,
+    playsInSilentModeIOS: true,
     staysActiveInBackground: false,
   });
   const asset = Asset.fromModule(source);

@@ -94,6 +94,7 @@ async function toUploadSource(asset: Asset): Promise<UploadSource> {
     });
   }
 
+  throw new Error('Unsupported platform for theme asset upload');
 }
 
 function createEmptyTex(gl: ExpoWebGLRenderingContext): WebGLTexture {

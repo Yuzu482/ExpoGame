@@ -6,9 +6,6 @@
     "orientation": "landscape",
     "userInterfaceStyle": "automatic",
     "scheme": "expogame",
-    "experiments": {
-      "typedRoutes": true
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.expogame.app",
@@ -26,13 +23,8 @@
     "web": {
       "bundler": "metro"
     },
-    "plugins": [
-      "expo-router",
-      "expo-font",
-      "expo-asset"
-    ],
+    "plugins": ["expo-font", "expo-asset"],
     "extra": {
-      "router": {},
       "eas": {
         "projectId": "3bb4c6ad-3686-4684-9102-8e6e9a9e5099"
       }

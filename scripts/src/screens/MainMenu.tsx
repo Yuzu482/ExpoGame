@@ -141,7 +141,7 @@ export function MainMenuScreen() {
   };
 
   return (
-    <View style={styles.screen} onTouchStart={() => { void startMainMenuMusic(); }} onPointerDown={() => { void startMainMenuMusic(); }} onTouchStart={() => { void startMainMenuMusic(); }} onTouchStart={() => { void startMainMenuMusic(); }}>
+    <View style={styles.screen} onTouchStart={() => { void startMainMenuMusic(); }} onPointerDown={() => { void startMainMenuMusic(); }}>
       <MenuBackdrop />
       <View
         style={[

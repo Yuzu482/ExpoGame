@@ -12,8 +12,8 @@ import {
   GuideLine,
   Poly,
   SvgSurface,
-} from '../components/fp/CorridorSvg';
-import { polyPoints } from '../components/fp/corridorSvgTypes';
+} from '../engine/fp/CorridorSvg';
+import { polyPoints } from '../engine/fp/corridorSvgTypes';
 import type { FpDepthLayer, FpFrame } from '../engine/fp';
 import { tileAccent } from '../engine/fp';
 import { depthFog, planeAt, type FpPlane } from '../engine/fp/perspective';
