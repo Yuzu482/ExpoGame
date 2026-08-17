@@ -95,17 +95,6 @@ function flipH(src: Uint8Array, size: number): Uint8Array {
   return out;
 }
 
-function darken(src: Uint8Array, mul: number): Uint8Array {
-  const out = new Uint8Array(src.length);
-  for (let i = 0; i < src.length; i += 4) {
-    out[i] = Math.round(src[i]! * mul);
-    out[i + 1] = Math.round(src[i + 1]! * mul);
-    out[i + 2] = Math.round(src[i + 2]! * mul);
-    out[i + 3] = src[i + 3]!;
-  }
-  return out;
-}
-
 /** Squeeze toward center X for side profile (face 1/3). */
 function squashX(src: Uint8Array, size: number, scale: number): Uint8Array {
   const out = new Uint8Array(src.length);
@@ -184,6 +173,22 @@ function paintProp(kind: string, face: number, size: number): Uint8Array {
       fillRect(cx - half, y, cx + half, y, r, g, b, a);
     }
   };
+  const fillTri = (
+    ax: number, ay: number, bx: number, by: number, cx0: number, cy: number,
+    r: number, g: number, b: number, a = 255,
+  ) => {
+    const minY = Math.floor(Math.min(ay, by, cy));
+    const maxY = Math.ceil(Math.max(ay, by, cy));
+    for (let y = minY; y <= maxY; y++) {
+      const xs: number[] = [];
+      for (const [x0, y0, x1, y1] of [[ax, ay, bx, by], [bx, by, cx0, cy], [cx0, cy, ax, ay]]) {
+        if ((y0 <= y && y < y1) || (y1 <= y && y < y0)) {
+          xs.push(x0 + ((y - y0) * (x1 - x0)) / (y1 - y0));
+        }
+      }
+      if (xs.length >= 2) fillRect(Math.min(...xs), y, Math.max(...xs), y, r, g, b, a);
+    }
+  };
 
   const stone = [92, 84, 72] as const;
   const stoneD = [58, 52, 44] as const;
@@ -191,12 +196,15 @@ function paintProp(kind: string, face: number, size: number): Uint8Array {
   const iron = [70, 62, 58] as const;
   const isBack = face === 2;
   const isSide = face === 1 || face === 3;
+  const isDetailedSide = isSide && (kind === 'chest' || kind === 'shop' || kind === 'entrance');
 
   if (kind === 'entrance') {
     if (isSide) {
-      fillRect(size * 0.38, size * 0.16, size * 0.62, size * 0.94, ...stone);
-      fillRect(size * 0.36, size * 0.08, size * 0.64, size * 0.22, ...stoneL);
-      fillRect(size * 0.32, size * 0.88, size * 0.68, size * 0.96, ...stoneD);
+      fillRect(size * 0.26, size * 0.18, size * 0.42, size * 0.9, ...stoneD);
+      fillRect(size * 0.58, size * 0.2, size * 0.74, size * 0.9, ...stone);
+      fillRect(size * 0.42, size * 0.2, size * 0.58, size * 0.9, 28, 30, 27, 255);
+      fillTrap(size * 0.08, size * 0.26, size * 0.78, size * 0.62, stoneL[0], stoneL[1], stoneL[2]);
+      fillRect(size * 0.2, size * 0.88, size * 0.8, size * 0.96, ...stoneD);
     } else if (isBack) {
       fillRect(size * 0.12, size * 0.16, size * 0.26, size * 0.94, ...stoneD);
       fillRect(size * 0.74, size * 0.16, size * 0.88, size * 0.94, ...stoneD);
@@ -274,9 +282,12 @@ function paintProp(kind: string, face: number, size: number): Uint8Array {
     }
   } else if (kind === 'shop') {
     if (isSide) {
-      fillRect(size * 0.42, size * 0.18, size * 0.58, size * 0.9, ...stone);
-      fillTrap(size * 0.2, size * 0.38, size * 0.42, size * 0.34, 140, 105, 65);
-      fillRect(size * 0.36, size * 0.88, size * 0.64, size * 0.96, ...stoneD);
+      fillRect(size * 0.48, size * 0.34, size * 0.56, size * 0.9, ...stone);
+      fillTri(size * 0.2, size * 0.22, size * 0.8, size * 0.22, size * 0.56, size * 0.42, 140, 105, 65);
+      fillRect(size * 0.2, size * 0.42, size * 0.56, size * 0.5, 105, 76, 45);
+      fillRect(size * 0.24, size * 0.5, size * 0.64, size * 0.7, ...stoneD);
+      fillRect(size * 0.2, size * 0.68, size * 0.7, size * 0.78, 78, 62, 42);
+      fillRect(size * 0.22, size * 0.84, size * 0.78, size * 0.94, ...stoneD);
     } else if (isBack) {
       fillTrap(size * 0.2, size * 0.38, size * 0.8, size * 0.68, 120, 90, 55);
       fillRect(size * 0.2, size * 0.36, size * 0.8, size * 0.88, ...stoneD);
@@ -313,9 +324,11 @@ function paintProp(kind: string, face: number, size: number): Uint8Array {
     }
   } else if (kind === 'chest') {
     if (isSide) {
-      fillRect(size * 0.38, size * 0.48, size * 0.62, size * 0.86, 130, 98, 50);
-      fillTrap(size * 0.36, size * 0.5, size * 0.36, size * 0.3, 150, 115, 60);
-      fillRect(size * 0.36, size * 0.84, size * 0.64, size * 0.92, ...stoneD);
+      fillRect(size * 0.22, size * 0.5, size * 0.78, size * 0.84, 130, 98, 50);
+      fillEll(size * 0.5, size * 0.5, size * 0.3, size * 0.18, 150, 115, 60);
+      fillRect(size * 0.2, size * 0.5, size * 0.8, size * 0.58, 165, 125, 65);
+      fillRect(size * 0.2, size * 0.56, size * 0.8, size * 0.6, 92, 67, 35);
+      fillRect(size * 0.22, size * 0.84, size * 0.78, size * 0.92, ...stoneD);
     } else if (isBack) {
       fillRect(size * 0.18, size * 0.48, size * 0.82, size * 0.86, 110, 82, 42);
       fillTrap(size * 0.32, size * 0.5, size * 0.7, size * 0.62, 130, 100, 50);
@@ -333,9 +346,9 @@ function paintProp(kind: string, face: number, size: number): Uint8Array {
     fillEll(cx, size * 0.68, size * 0.26, size * 0.05, 140, 175, 180, 110);
   }
 
+  if (isSide && isDetailedSide) return face === 3 ? flipH(rgba, size) : rgba;
   if (face === 1) return squashX(rgba, size, 0.78);
   if (face === 3) return squashX(flipH(rgba, size), size, 0.78);
-  if (face === 2) return darken(rgba, 0.86);
   return rgba;
 }
 
