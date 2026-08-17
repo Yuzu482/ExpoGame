@@ -1,2 +1,0 @@
-// Snack compatibility placeholder.
-export {};

@@ -1,13 +1,21 @@
 # Snack Sync Checklist
 
-This repository is the source of truth. Snack uses `scripts/src/` for runtime
-source and `scripts/assets/` for uploaded assets. This checklist is descriptive
-only; no Snack synchronization is performed by this task.
+This repository is the source of truth. Run `npm run sync:snack` once to create
+the complete, uploadable `snack-out/` staging tree, then import that directory
+as one Snack project. Do not move files manually in the Snack editor.
+
+The staging tree contains `App.js`, Snack-specific `app.json` and
+`package.json`, plus `scripts/src/` and merged `scripts/assets/`. The sync
+command rewrites source specifiers and app asset paths using resolved paths.
+`snackrepo` has been replaced by `snack-out/`; do not maintain a second manual
+copy.
 
 ## Files Involved
 
 | Repository file | Kind | Snack path / action |
 |---|---|---|
+| `App.js` | RUNTIME | Snack root `App.js`; it imports `scripts/src/AppRoot` and `scripts/src/SnackApp`. |
+| `scripts/sync-snack.ts` | BUILD-ONLY | Run locally with `npm run sync:snack`; do not upload it as runtime code. |
 | `scripts/gen-stone-ruins-props.ts` | BUILD-ONLY | Do not sync or run in Snack. |
 | `src/engine/fp/sceneShaders.ts` | RUNTIME | `scripts/src/engine/fp/sceneShaders.ts`; no import change. |
 | `src/engine/fp/collectMapProps.ts` | RUNTIME | `scripts/src/engine/fp/collectMapProps.ts`; no import change. |
@@ -37,6 +45,20 @@ Snack-side `themeTextures.ts` currently returns `null` for web, disabling theme
 textures and using the procedural fallback. The four wall/floor textures in
 this task therefore do not appear in Snack web preview; they apply only to
 native Expo Go. This is a known Snack runtime issue and is outside this task.
+
+## Payload Budget
+
+The current payload is about 7.23 MB. Audio is about 4.26 MB, or 59% of the
+payload. Optional product-level reductions are to keep one BGM or lower audio
+bitrate. The sync script never removes or re-encodes assets automatically.
+
+The script reports top-level directory sizes and the largest files, and warns
+above its 8 MB soft threshold without failing or deleting anything.
+
+## Layout Validation
+
+Task 4 is intentionally skipped until Snack's support for arbitrary nested
+`src/` layouts is manually verified in snack.expo.dev.
 
 ## Runtime Notes
 
