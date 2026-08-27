@@ -95,7 +95,7 @@ function ChoiceRow({
       disabled={locked || !enabled}
       accessibilityRole="button"
       accessibilityLabel={label}
-       accessibilityHint={locked ? '当前选项不可用' : '首次点按聚焦，再次点按确认选择'}
+      accessibilityHint={locked ? '当前选项不可用' : '首次点按聚焦，再次点按确认选择'}
       accessibilityState={{ disabled: locked || !enabled, selected }}
     >
       {locked ? <LockHatch /> : null}
