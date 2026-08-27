@@ -5,12 +5,14 @@ export function GameEnterTransition() {
   const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.timing(progress, {
+    const animation = Animated.timing(progress, {
       toValue: 1,
       duration: 650,
       easing: Easing.bezier(0.16, 0.8, 0.28, 1),
       useNativeDriver: true,
-    }).start();
+    });
+    animation.start();
+    return () => animation.stop();
   }, [progress]);
 
   const veilOpacity = progress.interpolate({

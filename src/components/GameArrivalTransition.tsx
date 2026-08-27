@@ -4,17 +4,24 @@ import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 /** Reveals the game scene after the menu-to-game navigation completes. */
 export function GameArrivalTransition() {
   const progress = useRef(new Animated.Value(0)).current;
+  const cancelledRef = useRef(false);
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    Animated.timing(progress, {
+    cancelledRef.current = false;
+    const animation = Animated.timing(progress, {
       toValue: 1,
       duration: 920,
       easing: Easing.bezier(0.22, 0.82, 0.26, 1),
       useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (finished) setDone(true);
     });
+    animation.start(({ finished }) => {
+      if (finished && !cancelledRef.current) setDone(true);
+    });
+    return () => {
+      cancelledRef.current = true;
+      animation.stop();
+    };
   }, [progress]);
 
   if (done) return null;

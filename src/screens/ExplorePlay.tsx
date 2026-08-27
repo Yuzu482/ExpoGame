@@ -164,10 +164,32 @@ export function ExplorePlay({ debug = false }: Props) {
   const [cameraBox, setCameraBox] = useState({ width: 0, height: 0 });
   const miniMapDragRef = useRef({ startX: 0, startY: 0 });
   const cameraTurn = useRef(new Animated.Value(0)).current;
+  const encounterRafRef = useRef<number | null>(null);
+  const encounterGenerationRef = useRef(0);
+  const mountedRef = useRef(true);
   const completeEncounter = useCallback(() => {
     // Let the native transition surface unmount before mounting the battle
     // tree. This avoids a same-frame GL/Reanimated swap on iOS.
-    requestAnimationFrame(() => setEncounterReady(true));
+    const generation = encounterGenerationRef.current;
+    if (encounterRafRef.current !== null) {
+      cancelAnimationFrame(encounterRafRef.current);
+    }
+    encounterRafRef.current = requestAnimationFrame(() => {
+      encounterRafRef.current = null;
+      if (!mountedRef.current || generation !== encounterGenerationRef.current) return;
+      setEncounterReady(true);
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false;
+      encounterGenerationRef.current += 1;
+      if (encounterRafRef.current !== null) {
+        cancelAnimationFrame(encounterRafRef.current);
+        encounterRafRef.current = null;
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -350,6 +372,11 @@ export function ExplorePlay({ debug = false }: Props) {
 
   useEffect(() => {
     const active = pendingDuel != null;
+    encounterGenerationRef.current += 1;
+    if (encounterRafRef.current !== null) {
+      cancelAnimationFrame(encounterRafRef.current);
+      encounterRafRef.current = null;
+    }
     setEncounterReady(!active);
     cameraTurn.setValue(0);
     setEncounterAngleOffset(0);
