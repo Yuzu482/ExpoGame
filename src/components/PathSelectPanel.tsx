@@ -30,7 +30,7 @@ export function PathSelectPanel({
   for (let r = 0; r <= maxRow; r++) rows.push(r);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right']}>
+    <Modal visible={visible} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={() => undefined}>
       <View
         style={[
           styles.backdrop,
@@ -66,6 +66,10 @@ export function PathSelectPanel({
                         key={node.id}
                         disabled={!canPick}
                         onPress={() => onChoose(node.id)}
+                         accessibilityRole="button"
+                         accessibilityLabel={`${PATH_NODE_LABEL[node.kind]}路线节点`}
+                         accessibilityHint={canPick ? '点按选择此路线' : done ? '此路线已完成' : '此路线当前不可用'}
+                         accessibilityState={{ disabled: !canPick, selected: here }}
                         style={({ pressed }) => [
                           styles.node,
                           node.kind === 'boss' && styles.nodeBoss,

@@ -95,6 +95,7 @@ function ChoiceRow({
       disabled={locked || !enabled}
       accessibilityRole="button"
       accessibilityLabel={label}
+       accessibilityHint={locked ? '当前选项不可用' : '首次点按聚焦，再次点按确认选择'}
       accessibilityState={{ disabled: locked || !enabled, selected }}
     >
       {locked ? <LockHatch /> : null}
@@ -286,7 +287,7 @@ export function EventPanel({ visible, event, money, onChoose, notice }: Props) {
   }, [focusedChoiceId, visible, viewport.height]);
 
   return (
-    <Modal visible={visible} transparent animationType="none" supportedOrientations={['landscape-left', 'landscape-right']}>
+    <Modal visible={visible} transparent animationType="none" supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={() => undefined}>
       <View ref={rootRef} style={styles.backdrop} onLayout={({ nativeEvent: { layout } }) => setViewport({ width: layout.width, height: layout.height })}>
         <Image source={require('../assets/textures/Rock057.png')} style={styles.backgroundTexture} blurRadius={18} resizeMode="cover" />
         <LinearGradient

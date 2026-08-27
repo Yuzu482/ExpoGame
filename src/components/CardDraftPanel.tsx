@@ -31,7 +31,7 @@ export function CardDraftPanel({
   const canConfirm = selected > 0 && selected <= draft.pickLimit;
 
   return (
-    <Modal visible={visible} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right']}>
+    <Modal visible={visible} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={onSkip}>
       <View
         style={[
           styles.backdrop,
@@ -70,6 +70,10 @@ export function CardDraftPanel({
                   ]}
                   disabled={atCap}
                   onPress={() => onToggleIndex(i)}
+                   accessibilityRole="button"
+                   accessibilityLabel={card?.name ?? id}
+                   accessibilityHint="点按选择或取消选择卡牌"
+                   accessibilityState={{ disabled: atCap, selected: isOn }}
                 >
                   <Text style={styles.kind}>
                     {card ? cardKindLabel(card.kind) : '?'}
