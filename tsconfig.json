@@ -3,16 +3,18 @@
   "compilerOptions": {
     "strict": true,
     "paths": {
-      "@/*": ["./scripts/src/*"]
+      "@/*": ["./src/*"]
     }
   },
   "include": [
-    "scripts/src/**/*.ts",
-    "scripts/src/**/*.tsx",
-    "App.tsx"
+    "**/*.ts",
+    "**/*.tsx",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts"
   ],
   "exclude": [
     "node_modules",
-    "scripts/assets/packs"
+    "scripts",
+    "assets/packs"
   ]
 }

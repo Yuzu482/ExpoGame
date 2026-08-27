@@ -2,11 +2,25 @@
   "name": "expogame",
   "version": "1.0.0",
   "private": true,
-  "main": "App.js",
+  "main": "expo-router/entry",
   "scripts": {
+    "start": "expo start",
+    "start:tunnel": "expo start --tunnel",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "check:imports": "tsx scripts/check-snack-imports.ts",
-    "export:web": "expo export --platform web"
+    "test:map": "tsx scripts/verify-in-map-status.ts && tsx scripts/verify-grid-duel.ts",
+    "test:grid": "tsx scripts/verify-grid-duel.ts",
+    "test:encounter-ui": "tsx scripts/verify-encounter-ui.ts",
+    "test:reanimated-web": "tsx scripts/verify-reanimated-web.ts",
+    "gen:theme": "tsx scripts/gen-theme-textures.ts",
+    "gen:stone-props": "tsx scripts/gen-stone-ruins-props.ts",
+    "sync:snack": "tsx scripts/sync-snack.ts",
+    "eas:login": "npx eas-cli@latest login",
+    "eas:init": "npx eas-cli@latest init",
+    "eas:build:android": "npx eas-cli@latest build -p android --profile preview"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

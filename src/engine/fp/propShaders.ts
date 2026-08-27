@@ -57,26 +57,33 @@ uniform float uPropMute;
 uniform float uKind;
 uniform float uPropAccent;
 
-const vec3 PROP_ACCENT_COLOR = vec3(0.72, 0.24, 0.12);
-const float PROP_ACCENT_STRENGTH = 0.28;
+const vec3 PROP_ACCENT_COLOR = vec3(0.82, 0.49, 0.16);
+const float PROP_ACCENT_STRENGTH = 0.22;
 
-bool occluded() {
+float wallDistance() {
   float col = floor(vScreenX * uCols);
   col = clamp(col, 0.0, uCols - 1.0);
   float uSamp = (col + 0.5) / uCols;
-  float wallDist = texture2D(uColumns, vec2(uSamp, 0.5)).r * uDistMax;
-  return uPropDist > wallDist - 0.02;
+  return texture2D(uColumns, vec2(uSamp, 0.5)).r * uDistMax;
+}
+
+float visibilityAgainstWall(float wallDist) {
+  // Keep a very small transition band at the wall silhouette instead of
+  // popping the whole billboard on/off at one hard depth threshold.
+  float delta = wallDist - uPropDist;
+  return smoothstep(-0.035, 0.075, delta);
 }
 
 void main() {
-  if (occluded()) discard;
+  float visibility = visibilityAgainstWall(wallDistance());
+  if (visibility < 0.01) discard;
 
   if (uKind > 0.5 && uKind < 1.5) {
     vec2 q = (vUv - 0.5) * vec2(1.05, 1.55);
     float e = 1.0 - clamp(dot(q, q) * 4.0, 0.0, 1.0);
     e = smoothstep(0.0, 0.85, e);
     if (e < 0.04) discard;
-    gl_FragColor = vec4(0.02, 0.02, 0.02, e * 0.42);
+    gl_FragColor = vec4(0.02, 0.02, 0.02, e * 0.42 * visibility);
     return;
   }
 
@@ -88,7 +95,7 @@ void main() {
     vec3 stone = mix(vec3(0.28, 0.26, 0.23), vec3(0.48, 0.44, 0.38), topFace);
     float bevel = smoothstep(0.48, 0.4, box);
     stone *= mix(0.65, 1.0, bevel);
-    gl_FragColor = vec4(stone, smoothstep(0.48, 0.42, box) * 0.95);
+    gl_FragColor = vec4(stone, smoothstep(0.48, 0.42, box) * 0.95 * visibility);
     return;
   }
 
@@ -120,6 +127,11 @@ void main() {
 
   c.rgb = c.rgb * lit + vec3(spec) + uFog * rim;
 
+  // A central, near interest point gets a restrained warm rim in the same
+  // draw call. No overlay label or through-wall marker is introduced.
+  float interestRim = uPropAccent * pow(1.0 - max(N.z, 0.0), 1.7) * 0.13;
+  c.rgb += PROP_ACCENT_COLOR * interestRim;
+
   float mute = clamp(uPropMute, 0.0, 1.0);
   float luma = dot(c.rgb, vec3(0.299, 0.587, 0.114));
   vec3 muted = mix(vec3(luma), uFog * 1.05, 0.45);
@@ -130,6 +142,7 @@ void main() {
 
   float fog = clamp(uPropDist * 0.048, 0.0, 0.45);
   c.rgb = mix(c.rgb, uFog, fog);
+  c.a *= visibility;
   gl_FragColor = c;
 }
 `;

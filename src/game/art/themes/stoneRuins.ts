@@ -48,6 +48,8 @@ export const STONE_RUINS: ExploreTheme = {
     wall_debris: '#484238',
     cliff: '#3a3630',
     river: '#3a5560',
+    venom: '#426c35',
+    lava: '#9b3518',
     battle: '#5a4038',
     elite: '#6a3838',
     event: '#454850',

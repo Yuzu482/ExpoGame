@@ -55,6 +55,8 @@ export type FpGlState = {
   clearColor: readonly [number, number, number, number];
   /** Sky / fog / UV / light from active theme. */
   themeLook: ThemeLook;
+  /** Stone-ruins uses procedural surfaces because its source textures are spheres. */
+  proceduralSurfaces: boolean;
   scene: ProgramBundle;
   props: ProgramBundle;
   blit: ProgramBundle;
@@ -293,6 +295,7 @@ export function createFpGlState(gl: ExpoWebGLRenderingContext): FpGlState {
     themeTex: null,
     clearColor: [0.55, 0.68, 0.72, 1],
     themeLook: { ...DEFAULT_THEME_LOOK },
+    proceduralSurfaces: false,
     scene: linkProgram(gl, AA_VERT, SCENE_FRAG, SCENE_UNIFORM_NAMES),
     props: linkProgram(gl, PROP_VERT, PROP_FRAG, PROP_UNIFORM_NAMES),
     blit: linkProgram(gl, AA_VERT, BLIT_FRAG, ['uTex']),
@@ -349,6 +352,8 @@ function bindThemeLook(state: FpGlState) {
   gl.uniform1f(u.uCanopy, look.canopy);
   gl.uniform1f(u.uNodeFromFloor, look.nodeFromFloor ?? 0);
   gl.uniform1f(u.uWallVar, look.wallVar ?? DEFAULT_THEME_LOOK.wallVar ?? 0.55);
+  gl.uniform1f(u.uProceduralWalls, state.proceduralSurfaces ? 1 : 0);
+  gl.uniform1f(u.uProceduralFloor, state.proceduralSurfaces ? 1 : 0);
 }
 
 /**

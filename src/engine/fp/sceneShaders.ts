@@ -35,6 +35,8 @@ export const SCENE_UNIFORM_NAMES = [
   'uCanopy',
   'uNodeFromFloor',
   'uWallVar',
+  'uProceduralWalls',
+  'uProceduralFloor',
 ] as const;
 
 export const SCENE_FRAG = `
@@ -68,6 +70,8 @@ uniform float uFloorUv;
 uniform float uCanopy;
 uniform float uNodeFromFloor;
 uniform float uWallVar;
+uniform float uProceduralWalls;
+uniform float uProceduralFloor;
 
 const vec3 C_WATER = vec3(0.35, 0.58, 0.62);
 const vec3 C_RUNE  = vec3(0.55, 0.85, 0.95);
@@ -95,6 +99,29 @@ float n2(vec2 p) {
 vec3 softSat(vec3 c, float amount) {
   float luma = dot(c, vec3(0.299, 0.587, 0.114));
   return mix(vec3(luma), c, amount);
+}
+
+vec3 proceduralStone(vec2 p, float mat) {
+  float large = n2(p * 0.72);
+  float medium = n2(p * 2.1 + vec2(1.7, 3.4));
+  float grit = n2(p * 8.0 + vec2(4.2, 0.8));
+  vec3 stone = mix(vec3(0.22, 0.21, 0.19), vec3(0.5, 0.46, 0.39), large);
+  stone = mix(stone, stone * vec3(0.72, 0.76, 0.7), smoothstep(0.68, 0.86, medium) * 0.35);
+  stone *= mix(0.9, 1.08, grit);
+  if (mat > 4.5 && mat < 5.5) {
+    float seam = smoothstep(0.08, 0.02, abs(fract(p.x * 0.7 + medium * 0.18) - 0.5));
+    stone = mix(stone, vec3(0.16, 0.15, 0.14), seam * 0.5);
+  }
+  if (mat > 5.5) stone *= vec3(0.74, 0.72, 0.68);
+  return stone;
+}
+
+vec3 proceduralFloor(vec2 p) {
+  float large = n2(p * 0.45);
+  float grit = n2(p * 5.0 + vec2(2.0, 1.0));
+  vec3 floor = mix(vec3(0.16, 0.15, 0.14), vec3(0.32, 0.3, 0.26), large);
+  floor *= mix(0.9, 1.08, grit);
+  return floor;
 }
 
 vec3 skyVista(vec2 uv) {
@@ -132,6 +159,8 @@ vec3 sampleWallAlbedo(float mat, float along, float v01) {
   vec2 uv0 = vec2(along * tile, (1.0 - v01) * tile);
   vec2 uv1 = uv0 * 2.17 + vec2(0.19, 0.37);
   vec2 uv2 = vec2(uv0.y, uv0.x) * 1.53 + vec2(0.61, 0.11);
+
+  if (uProceduralWalls > 0.5) return proceduralStone(vec2(along, v01) * 2.4, mat);
 
   vec3 a = texture2D(uWallStone, uv0).rgb;
   vec3 b = texture2D(uWallStone, uv1).rgb;
@@ -188,6 +217,8 @@ vec3 fallbackWall(float mat, float px, float py, float v) {
 
 vec3 floorTint(float tid, vec3 base) {
   if (tid > 11.5 && tid < 12.5) return mix(base, C_WATER, 0.7);
+  if (tid > 16.5 && tid < 17.5) return mix(base, vec3(0.22, 0.65, 0.18), 0.72);
+  if (tid > 17.5 && tid < 18.5) return mix(base, vec3(0.92, 0.24, 0.06), 0.78);
   if (tid > 2.5 && tid < 3.5) return mix(base, vec3(0.45, 0.62, 0.55), 0.22);
   if (tid > 3.5 && tid < 4.5) return mix(base, vec3(0.5, 0.42, 0.58), 0.2);
   if (tid > 4.5 && tid < 5.5) return mix(base, vec3(0.58, 0.36, 0.32), 0.24);
@@ -195,6 +226,38 @@ vec3 floorTint(float tid, vec3 base) {
   if (tid > 6.5 && tid < 7.5) return mix(base, vec3(0.58, 0.48, 0.34), 0.22);
   if (tid > 7.5 && tid < 8.5) return mix(base, vec3(0.5, 0.36, 0.42), 0.24);
   if (tid > 8.5 && tid < 9.5) return mix(base, vec3(0.62, 0.52, 0.32), 0.22);
+  return base;
+}
+
+// Hazard floors keep the shared floor texture/procedural fallback, then add a
+// cell-local silhouette. This makes venom and lava readable even when the
+// source floor PNG is unavailable on WebGL/mobile, without adding geometry or
+// changing walkability.
+vec3 decorateHazardFloor(float tid, vec2 local, vec2 world, vec3 base) {
+  if (tid > 16.5 && tid < 17.5) {
+    // Venom: a dark green puddle with irregular edge, luminous veins and
+    // small bubbles. The cell-local coordinates keep the mark tile-shaped.
+    vec2 p = local - 0.5;
+    float edgeNoise = n2(world * 3.6 + vec2(4.0, 1.0));
+    float puddle = 1.0 - smoothstep(0.28 + edgeNoise * 0.12, 0.5, length(p));
+    float vein = (1.0 - smoothstep(0.015, 0.07, abs(p.x + 0.22 * sin(p.y * 18.0))))
+      + (1.0 - smoothstep(0.012, 0.055, abs(p.y - 0.18 * sin(p.x * 16.0 + 1.4))));
+    float bubble = 1.0 - smoothstep(0.018, 0.045, abs(length(p - vec2(0.18, -0.12)) - 0.055));
+    vec3 toxic = mix(vec3(0.035, 0.12, 0.045), vec3(0.16, 0.68, 0.18), puddle);
+    toxic += vec3(0.18, 0.58, 0.1) * min(1.0, vein * 0.42 + bubble * 0.8);
+    return mix(base, toxic, 0.82);
+  }
+  if (tid > 17.5 && tid < 18.5) {
+    // Lava: a hot, uneven tile with dark crust and bright branching cracks.
+    vec2 p = local - 0.5;
+    float crust = smoothstep(0.18, 0.52, n2(world * 2.2 + vec2(8.0, 3.0)));
+    float crackA = 1.0 - smoothstep(0.008, 0.035, abs(p.y - 0.11 * sin(p.x * 15.0 + 0.7)));
+    float crackB = 1.0 - smoothstep(0.006, 0.03, abs(p.x + 0.1 * sin(p.y * 18.0 + 2.0)));
+    float cracks = min(1.0, crackA + crackB) * (0.55 + 0.45 * crust);
+    vec3 molten = mix(vec3(0.28, 0.035, 0.008), vec3(0.95, 0.22, 0.025), 1.0 - crust);
+    molten = mix(molten, vec3(1.0, 0.68, 0.08), cracks * 0.72);
+    return mix(base, molten, 0.86);
+  }
   return base;
 }
 
@@ -299,7 +362,9 @@ vec3 floorCast(vec2 uv, float col, float wallDist) {
   rowDist = min(rowDist, wallDist * 0.998);
 
   float warp = clamp(uLensWarp, 0.0, 1.0);
-  float warpFade = clamp((wallDist - 0.28) / 0.75, 0.0, 1.0);
+  // Near walls stay rectilinear; only distant floor rays receive the
+  // optional wide-angle warp, preventing the floor from ballooning at edges.
+  float warpFade = smoothstep(0.9, 1.8, wallDist);
   float geoDist = rowDist / max(1.0 + warp * warpFade * (rayLen - 1.0), 0.05);
   vec2 world = uCamPos + ray * geoDist;
 
@@ -328,7 +393,9 @@ vec3 floorCast(vec2 uv, float col, float wallDist) {
   if (uUseTex > 0.5 && slot >= 0.0 && uNodeFromFloor < 0.5) {
     albedo = texture2D(uNodeAtlas, nodeAtlasUv(slot, local)).rgb;
   } else if (uUseTex > 0.5) {
-    albedo = texture2D(uFloor, floorUv).rgb;
+    albedo = uProceduralFloor > 0.5
+      ? proceduralFloor(world)
+      : texture2D(uFloor, floorUv).rgb;
     if (slot >= 0.0) {
       albedo = floorTint(tid, albedo);
       if (uNodeFromFloor > 0.5) {
@@ -345,6 +412,10 @@ vec3 floorCast(vec2 uv, float col, float wallDist) {
     albedo *= mix(0.94, 1.06, pebbles);
     albedo = floorTint(tid, albedo);
   }
+
+  // Apply hazard geometry after the atlas/procedural branch so both texture
+  // modes expose the same venom/lava silhouettes.
+  albedo = decorateHazardFloor(tid, local, world, albedo);
 
   albedo *= shade;
   albedo *= 1.0 + (1.0 - abs(cameraX)) * 0.04;
@@ -396,12 +467,22 @@ void main() {
   // Continuous across cells — unlike fract(wallU) which resets every tile.
   float cameraX = uCols <= 1.0 ? 0.0 : (2.0 * col) / (uCols - 1.0) - 1.0;
   vec2 ray = uCamDir + uCamPlane * cameraX;
+  float wallRayLen = max(length(ray), 0.0001);
+  // wallDist includes the optional lens warp used for projection. Undo it
+  // for surface lookup; otherwise grazing a wall changes the texture scale
+  // with cameraX and produces the characteristic stretched wall pattern.
+  float wallWarpFade = smoothstep(0.9, 1.8, wallDist);
+  float wallProjectionDist = wallDist / max(
+    1.0 + clamp(uLensWarp, 0.0, 1.0) * wallWarpFade * (wallRayLen - 1.0),
+    0.05
+  );
   float along = side < 0.5
-    ? (uCamPos.y + wallDist * ray.y)
-    : (uCamPos.x + wallDist * ray.x);
-  // Stabilize with packed wallU when warp stretches dist slightly
-  float alongU = floor(along) + wallU;
-  along = mix(along, alongU, 0.65);
+    ? (uCamPos.y + wallProjectionDist * ray.y)
+    : (uCamPos.x + wallProjectionDist * ray.x);
+  // The packed hit UV is authoritative for the current wall cell. Keeping
+  // its integer part from the reconstructed coordinate preserves continuity
+  // across cells while preventing sub-pixel perspective drift near walls.
+  along = floor(along) + wallU;
 
   vec3 body = uUseTex > 0.5
     ? sampleWallAlbedo(mat, along, v01)
