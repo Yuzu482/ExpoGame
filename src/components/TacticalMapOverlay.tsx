@@ -446,7 +446,10 @@ export function TacticalMapOverlay({
                 style={styles.zoomBtn}
                 onPress={zoomOut}
                 disabled={zoom <= ZOOM_MIN}
+                accessibilityRole="button"
                 accessibilityLabel="Zoom map out"
+                accessibilityHint="Decreases the map zoom level"
+                accessibilityState={{ disabled: zoom <= ZOOM_MIN }}
               >
                 <Ionicons name="remove" size={13} color={colors.ink} />
               </Pressable>
@@ -455,7 +458,10 @@ export function TacticalMapOverlay({
                 style={styles.zoomBtn}
                 onPress={zoomIn}
                 disabled={zoom >= ZOOM_MAX}
+                accessibilityRole="button"
                 accessibilityLabel="Zoom map in"
+                accessibilityHint="Increases the map zoom level"
+                accessibilityState={{ disabled: zoom >= ZOOM_MAX }}
               >
                 <Ionicons name="add" size={13} color={colors.ink} />
               </Pressable>
@@ -465,6 +471,8 @@ export function TacticalMapOverlay({
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel="Close map"
+              accessibilityHint="Closes the tactical map"
+              accessibilityState={{ disabled: false }}
             >
               <Ionicons name="close" size={20} color={colors.ink} />
             </Pressable>
@@ -627,8 +635,8 @@ const styles = StyleSheet.create({
     padding: 3,
   },
   zoomBtn: {
-    width: 26,
-    height: 26,
+    width: 44,
+    height: 44,
     borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
@@ -642,8 +650,8 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   closeBtn: {
-    width: 32,
-    height: 32,
+    width: 44,
+    height: 44,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',

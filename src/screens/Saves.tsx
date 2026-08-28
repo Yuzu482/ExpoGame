@@ -76,7 +76,14 @@ function SlotRow({ slotId, meta, onSelect, onCreate, onDelete }: SlotRowProps) {
   return (
     <View style={styles.rowShell} {...responder.panHandlers}>
       {meta ? (
-        <Pressable style={styles.deleteAction} onPress={onDelete}>
+        <Pressable
+         style={styles.deleteAction}
+         onPress={onDelete}
+         accessibilityRole="button"
+         accessibilityLabel={`Manage ${slotId} save`}
+         accessibilityHint="Deletes this saved expedition after confirmation"
+         accessibilityState={{ disabled: false }}
+       >
           <Text style={styles.deleteIcon}>×</Text>
           <Text style={styles.deleteText}>DELETE</Text>
         </Pressable>
@@ -257,6 +264,8 @@ const styles = StyleSheet.create({
   slotMeta: { color: eventSurface.inkMuted, fontSize: 10 },
   newSlotHint: { color: eventSurface.runeDim, fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
   deleteAction: {
+    minWidth: 44,
+    minHeight: 44,
     position: 'absolute',
     top: 0,
     right: 0,

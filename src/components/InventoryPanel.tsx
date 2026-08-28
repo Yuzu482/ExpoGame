@@ -45,8 +45,8 @@ export function InventoryPanel({ visible, backpack, health, stamina, onUse, onCl
       <View style={styles.cornerTop} /><View style={styles.cornerBottom} />
       <View style={styles.header}><View><Text style={styles.kicker}>FIELD PACK</Text><Text style={styles.title}>背包</Text></View><View style={styles.vitals}><Text style={styles.vital}>HP <Text style={styles.vitalValue}>{health}/100</Text></Text><Text style={styles.vital}>体力 <Text style={styles.vitalValue}>{stamina}/100</Text></Text></View></View>
       <View style={styles.rule} />
-      <View style={styles.columns}><View style={styles.listCol}><View style={styles.listHeader}><Text style={styles.section}>物品</Text><Text style={styles.count}>{stacks.length} 类 · {backpack.length} 件</Text></View><ScrollView style={styles.list} contentContainerStyle={styles.grid}>{stacks.length === 0 ? <Text style={styles.empty}>背包为空</Text> : stacks.map((item, index) => <Pressable key={item.id} style={[styles.itemCard, item.id === selected?.id && styles.itemSelected]} onPress={() => setSelectedId(item.id)} accessibilityRole="button" accessibilityLabel={`Inspect ${item.def.name}`}><Text style={styles.index}>{String(index + 1).padStart(2, '0')}</Text><Text style={styles.itemName} numberOfLines={2}>{item.def.name}</Text><Text style={styles.qty}>×{item.qty}</Text></Pressable>)}</ScrollView></View><View style={styles.detail}><Text style={styles.kicker}>ITEM DETAIL</Text>{selected ? <><Text style={styles.detailName}>{selected.def.name}</Text><Text style={styles.detailMeta}>{selected.id} · 持有 {selected.qty}</Text><Text style={styles.description}>{selected.def.description}</Text><Pressable disabled={!selectedCanBeUsed} style={({ pressed }) => [styles.use, !selectedCanBeUsed && styles.useDisabled, pressed && selectedCanBeUsed && styles.pressed]} onPress={() => onUse(selected.id)} accessibilityRole="button" accessibilityState={{ disabled: !selectedCanBeUsed }} accessibilityLabel={`Use ${selected.def.name}`}><Text style={[styles.useText, !selectedCanBeUsed && styles.useTextDisabled]}>{selectedCanBeUsed ? '使用物品' : unavailableLabel}</Text></Pressable></> : <Text style={styles.empty}>选择物品查看详情</Text>}</View></View>
-      {notice ? <Text style={styles.notice}>{notice}</Text> : null}<Pressable style={({ pressed }) => [styles.close, pressed && styles.pressed]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close bag"><Text style={styles.closeText}>关闭</Text></Pressable>
+      <View style={styles.columns}><View style={styles.listCol}><View style={styles.listHeader}><Text style={styles.section}>物品</Text><Text style={styles.count}>{stacks.length} 类 · {backpack.length} 件</Text></View><ScrollView style={styles.list} contentContainerStyle={styles.grid}>{stacks.length === 0 ? <Text style={styles.empty}>背包为空</Text> : stacks.map((item, index) => <Pressable key={item.id} style={[styles.itemCard, item.id === selected?.id && styles.itemSelected]} onPress={() => setSelectedId(item.id)} accessibilityRole="button" accessibilityLabel={`Inspect ${item.def.name}`} accessibilityHint="Selects this item and shows its details" accessibilityState={{ selected: item.id === selected?.id }}><Text style={styles.index}>{String(index + 1).padStart(2, '0')}</Text><Text style={styles.itemName} numberOfLines={2}>{item.def.name}</Text><Text style={styles.qty}>×{item.qty}</Text></Pressable>)}</ScrollView></View><View style={styles.detail}><Text style={styles.kicker}>ITEM DETAIL</Text>{selected ? <><Text style={styles.detailName}>{selected.def.name}</Text><Text style={styles.detailMeta}>{selected.id} · 持有 {selected.qty}</Text><Text style={styles.description}>{selected.def.description}</Text><Pressable disabled={!selectedCanBeUsed} style={({ pressed }) => [styles.use, !selectedCanBeUsed && styles.useDisabled, pressed && selectedCanBeUsed && styles.pressed]} onPress={() => onUse(selected.id)} accessibilityRole="button" accessibilityState={{ disabled: !selectedCanBeUsed }} accessibilityLabel={`Use ${selected.def.name}`} accessibilityHint={selectedCanBeUsed ? 'Uses the selected item' : unavailableLabel}><Text style={[styles.useText, !selectedCanBeUsed && styles.useTextDisabled]}>{selectedCanBeUsed ? '使用物品' : unavailableLabel}</Text></Pressable></> : <Text style={styles.empty}>选择物品查看详情</Text>}</View></View>
+      {notice ? <Text style={styles.notice}>{notice}</Text> : null}<Pressable style={({ pressed }) => [styles.close, pressed && styles.pressed]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close bag" accessibilityHint="Closes the inventory" accessibilityState={{ disabled: false }}><Text style={styles.closeText}>关闭</Text></Pressable>
     </View></View>
   </Modal>;
 }
@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
   count: { color: eventSurface.inkMuted, fontFamily: 'monospace', fontSize: 11 },
   list: { maxHeight: 160, marginTop: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  itemCard: { width: 96, minHeight: 66, backgroundColor: 'rgba(8,7,5,0.5)', borderWidth: 1, borderColor: eventSurface.hairline, padding: 8 },
+  itemCard: { width: 96, minWidth: 44, minHeight: 66, backgroundColor: 'rgba(8,7,5,0.5)', borderWidth: 1, borderColor: eventSurface.hairline, padding: 8 },
   itemSelected: { borderColor: eventSurface.rune, backgroundColor: 'rgba(212,178,120,0.12)' },
   index: { color: eventSurface.runeDim, fontFamily: 'monospace', fontSize: 10 },
   itemName: { color: eventSurface.ink, fontSize: 12, fontWeight: '600', marginTop: 5 },
@@ -120,13 +120,13 @@ const styles = StyleSheet.create({
   detailName: { color: eventSurface.ink, fontSize: 22, fontWeight: '700', marginBottom: 6 },
   detailMeta: { color: eventSurface.runeDim, fontFamily: 'monospace', fontSize: 11 },
   description: { color: eventSurface.inkMuted, fontSize: 14, lineHeight: 21, marginTop: 18, minHeight: 44 },
-  use: { backgroundColor: eventSurface.rune, paddingVertical: 11, alignItems: 'center', marginTop: 14 },
+  use: { backgroundColor: eventSurface.rune, minWidth: 44, minHeight: 44, paddingVertical: 11, alignItems: 'center', justifyContent: 'center', marginTop: 14 },
   useDisabled: { backgroundColor: 'rgba(212,178,120,0.18)', borderWidth: 1, borderColor: eventSurface.hairline },
   useText: { color: eventSurface.panel, fontWeight: '700', fontSize: 14 },
   useTextDisabled: { color: eventSurface.inkMuted },
   empty: { color: eventSurface.inkMuted, paddingVertical: 10, fontSize: 13 },
   notice: { color: eventSurface.danger, fontSize: 12, marginTop: 10 },
-  close: { borderWidth: 1, borderColor: eventSurface.runeDim, paddingVertical: 10, alignItems: 'center', marginTop: 14 },
+  close: { borderWidth: 1, borderColor: eventSurface.runeDim, minWidth: 44, minHeight: 44, paddingVertical: 10, alignItems: 'center', justifyContent: 'center', marginTop: 14 },
   closeText: { color: eventSurface.ink, fontSize: 14, fontWeight: '600' },
   pressed: { opacity: 0.82 },
   cornerTop: { position: 'absolute', top: 8, right: 8, width: 11, height: 11, borderTopWidth: 1, borderRightWidth: 1, borderColor: eventSurface.runeDim, zIndex: 2 },
