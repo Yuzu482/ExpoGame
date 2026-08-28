@@ -185,32 +185,50 @@ export async function loadThemeGlTextures(
   );
   const sources = await Promise.all(assets.map(toUploadSource));
 
-  const wallStone = createEmptyTex(gl);
-  const wallMoss = createEmptyTex(gl);
-  const wallWood = createEmptyTex(gl);
-  const floorMoss = createEmptyTex(gl);
-  const nodesAtlas = createEmptyTex(gl);
-  const propsAtlas = createEmptyTex(gl);
+  const partial: Partial<ThemeGlTextures> = {};
+  try {
+    partial.wallStone = createEmptyTex(gl);
+    partial.wallMoss = createEmptyTex(gl);
+    partial.wallWood = createEmptyTex(gl);
+    partial.floorMoss = createEmptyTex(gl);
+    partial.nodesAtlas = createEmptyTex(gl);
+    partial.propsAtlas = createEmptyTex(gl);
 
-  uploadSource(gl, wallStone, sources[0]);
-  uploadSource(gl, wallMoss, sources[1]);
-  uploadSource(gl, wallWood, sources[2]);
-  uploadSource(gl, floorMoss, sources[3]);
-  uploadSource(gl, nodesAtlas, sources[4], gl.CLAMP_TO_EDGE, { mipmap: false });
-  uploadSource(gl, propsAtlas, sources[5], gl.CLAMP_TO_EDGE, { mipmap: false });
+    uploadSource(gl, partial.wallStone, sources[0]);
+    uploadSource(gl, partial.wallMoss, sources[1]);
+    uploadSource(gl, partial.wallWood, sources[2]);
+    uploadSource(gl, partial.floorMoss, sources[3]);
+    uploadSource(
+      gl,
+      partial.nodesAtlas,
+      sources[4],
+      gl.CLAMP_TO_EDGE,
+      { mipmap: false },
+    );
+    uploadSource(
+      gl,
+      partial.propsAtlas,
+      sources[5],
+      gl.CLAMP_TO_EDGE,
+      { mipmap: false },
+    );
+  } catch (e) {
+    destroyThemeGlTextures(gl, partial);
+    throw e;
+  }
 
-  return { wallStone, wallMoss, wallWood, floorMoss, nodesAtlas, propsAtlas };
+  return partial as ThemeGlTextures;
 }
 
 export function destroyThemeGlTextures(
   gl: ExpoWebGLRenderingContext,
-  tex: ThemeGlTextures | null,
+  tex: Partial<ThemeGlTextures> | null | undefined,
 ) {
   if (!tex) return;
-  gl.deleteTexture(tex.wallStone);
-  gl.deleteTexture(tex.wallMoss);
-  gl.deleteTexture(tex.wallWood);
-  gl.deleteTexture(tex.floorMoss);
-  gl.deleteTexture(tex.nodesAtlas);
-  gl.deleteTexture(tex.propsAtlas);
+  if (tex.wallStone) gl.deleteTexture(tex.wallStone);
+  if (tex.wallMoss) gl.deleteTexture(tex.wallMoss);
+  if (tex.wallWood) gl.deleteTexture(tex.wallWood);
+  if (tex.floorMoss) gl.deleteTexture(tex.floorMoss);
+  if (tex.nodesAtlas) gl.deleteTexture(tex.nodesAtlas);
+  if (tex.propsAtlas) gl.deleteTexture(tex.propsAtlas);
 }

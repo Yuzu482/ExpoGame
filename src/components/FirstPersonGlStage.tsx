@@ -8,12 +8,16 @@ import {
 } from '../engine/fp/aaModes';
 import {
   createFpGlState,
+  destroyFpGlState,
   paintFpFrame,
   type FpGlState,
 } from '../engine/fp/fpGlRuntime';
 import { buildFpStagePaintBundle, type FpStagePaintBundle } from '../engine/fp/fpStageFrame';
 import { FP_LENS_WARP } from '../engine/fp/mobilePolicy';
-import { loadThemeGlTextures } from '../engine/fp/themeTextures';
+import {
+  destroyThemeGlTextures,
+  loadThemeGlTextures,
+} from '../engine/fp/themeTextures';
 import {
   DEFAULT_EXPLORE_THEME,
   DEFAULT_THEME_LOOK,
@@ -65,6 +69,7 @@ export function FirstPersonGlStage({
 }: Props) {
   const aaMode = aaModeProp ?? edgeAa ?? 'off';
   const stateRef = useRef<FpGlState | null>(null);
+  const generationRef = useRef(0);
   const paintRef = useRef<PaintBundle | null>(null);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
@@ -119,6 +124,10 @@ export function FirstPersonGlStage({
   };
 
   const onContextCreate = (gl: ExpoWebGLRenderingContext) => {
+    const generation = ++generationRef.current;
+    const previous = stateRef.current;
+    if (previous) destroyFpGlState(previous);
+    stateRef.current = null;
     try {
       const state = createFpGlState(gl);
       stateRef.current = state;
@@ -135,7 +144,13 @@ export function FirstPersonGlStage({
       }
       void loadThemeGlTextures(gl, themeRef.current)
         .then((tex) => {
-          if (stateRef.current !== state) return;
+          if (
+            generationRef.current !== generation ||
+            stateRef.current !== state
+          ) {
+            destroyThemeGlTextures(gl, tex);
+            return;
+          }
           state.themeTex = tex;
             state.clearColor = themeRef.current.clearColor;
             state.themeLook = themeRef.current.look ?? DEFAULT_THEME_LOOK;
@@ -148,7 +163,12 @@ export function FirstPersonGlStage({
           }
         })
         .catch((e) => {
-          if (stateRef.current !== state) return;
+          if (
+            generationRef.current !== generation ||
+            stateRef.current !== state
+          ) {
+            return;
+          }
           setGlError(
             e instanceof Error ? `Theme: ${e.message}` : `Theme: ${String(e)}`,
           );
@@ -157,6 +177,15 @@ export function FirstPersonGlStage({
       setGlError(e instanceof Error ? e.message : String(e));
     }
   };
+
+  useEffect(() => {
+    return () => {
+      generationRef.current += 1;
+      const state = stateRef.current;
+      if (state) destroyFpGlState(state);
+      stateRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     const s = stateRef.current;

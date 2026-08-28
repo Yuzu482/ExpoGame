@@ -23,7 +23,10 @@ import {
   DEFAULT_THEME_LOOK,
   type ThemeLook,
 } from '../../game/art/themes/themeTypes';
-import type { ThemeGlTextures } from './themeTextures';
+import {
+  destroyThemeGlTextures,
+  type ThemeGlTextures,
+} from './themeTextures';
 
 export type ColumnStrip = {
   width: number;
@@ -62,6 +65,7 @@ export type FpGlState = {
   blit: ProgramBundle;
   fxaa: ProgramBundle;
   sceneTarget: FboTarget | null;
+  destroyed: boolean;
 };
 
 export type FpCamUniforms = {
@@ -301,7 +305,26 @@ export function createFpGlState(gl: ExpoWebGLRenderingContext): FpGlState {
     blit: linkProgram(gl, AA_VERT, BLIT_FRAG, ['uTex']),
     fxaa: linkProgram(gl, AA_VERT, FXAA_FRAG, ['uTex', 'uInvRes']),
     sceneTarget: null,
+    destroyed: false,
   };
+}
+
+export function destroyFpGlState(state: FpGlState): void {
+  if (state.destroyed) return;
+
+  const { gl } = state;
+  destroyTarget(gl, state.sceneTarget);
+  state.sceneTarget = null;
+  destroyThemeGlTextures(gl, state.themeTex);
+  state.themeTex = null;
+  gl.deleteBuffer(state.buf);
+  gl.deleteTexture(state.colTex);
+  gl.deleteTexture(state.mapTex);
+  gl.deleteProgram(state.scene.program);
+  gl.deleteProgram(state.props.program);
+  gl.deleteProgram(state.blit.program);
+  gl.deleteProgram(state.fxaa.program);
+  state.destroyed = true;
 }
 
 function bindThemeTextures(state: FpGlState) {
