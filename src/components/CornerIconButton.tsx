@@ -187,6 +187,8 @@ export function CornerIconButton({ label, icon, onActivate, circle = false }: Pr
         style={[styles.shell, circle && styles.circleShell, shellStyle]}
         accessibilityRole="button"
         accessibilityLabel={label}
+        accessibilityHint={`Activates ${label}`}
+        accessibilityState={{ disabled: false, busy: false }}
       >
         <Ionicons name={icon} size={18} color={colors.ink} />
         <Animated.View style={[styles.labelClip, labelStyle]}>

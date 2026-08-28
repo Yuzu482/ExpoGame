@@ -856,8 +856,11 @@ export function ExplorePlay({ debug = false }: Props) {
               replace('mainmenu');
             })();
           }}
+          hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel="Back to menu"
+          accessibilityHint="Returns to the main menu"
+          accessibilityState={{ disabled: false, busy: false }}
         >
           <Text style={styles.backText}>← 主菜单</Text>
         </Pressable>
@@ -1046,7 +1049,11 @@ export function ExplorePlay({ debug = false }: Props) {
                   style={styles.zoomButton}
                   onPress={() => changeMapZoom(-1)}
                   disabled={mapZoomIndex === 0}
+                  hitSlop={8}
+                  accessibilityRole="button"
                   accessibilityLabel="Zoom map out"
+                  accessibilityHint="Decreases the map zoom level"
+                  accessibilityState={{ disabled: mapZoomIndex === 0 }}
                 >
                   <Ionicons name="remove" size={14} color={colors.ink} />
                 </Pressable>
@@ -1055,7 +1062,11 @@ export function ExplorePlay({ debug = false }: Props) {
                   style={styles.zoomButton}
                   onPress={() => changeMapZoom(1)}
                   disabled={mapZoomIndex === MAP_ZOOM_LEVELS.length - 1}
+                  hitSlop={8}
+                  accessibilityRole="button"
                   accessibilityLabel="Zoom map in"
+                  accessibilityHint="Increases the map zoom level"
+                  accessibilityState={{ disabled: mapZoomIndex === MAP_ZOOM_LEVELS.length - 1 }}
                 >
                   <Ionicons name="add" size={14} color={colors.ink} />
                 </Pressable>
@@ -1134,11 +1145,11 @@ export function ExplorePlay({ debug = false }: Props) {
           </View>
 
           <View style={styles.pad}>
-            <PadButton label="↑ 前进" onPress={stepForward} wide={layout.isWide} />
+            <PadButton label="↑ 前进" onPress={stepForward} wide={layout.isWide} busy={view.busy} />
             <View style={styles.padMid}>
-              <PadButton label="← 转向" onPress={faceLeft} wide={layout.isWide} />
-              <PadButton label="↓ 后退" onPress={stepBack} wide={layout.isWide} />
-              <PadButton label="→ 转向" onPress={faceRight} wide={layout.isWide} />
+              <PadButton label="← 转向" onPress={faceLeft} wide={layout.isWide} busy={view.busy} />
+              <PadButton label="↓ 后退" onPress={stepBack} wide={layout.isWide} busy={view.busy} />
+              <PadButton label="→ 转向" onPress={faceRight} wide={layout.isWide} busy={view.busy} />
             </View>
             {needsPlainResolve ? (
               <Pressable
@@ -1147,6 +1158,11 @@ export function ExplorePlay({ debug = false }: Props) {
                   pressed && styles.pressed,
                 ]}
                 onPress={onResolve}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Continue"
+                accessibilityHint="Resolves the current exploration result"
+                accessibilityState={{ disabled: false, busy: view.busy }}
               >
                 <Text style={styles.resolveText}>继续</Text>
               </Pressable>
@@ -1159,6 +1175,11 @@ export function ExplorePlay({ debug = false }: Props) {
                     pressed && styles.pressed,
                   ]}
                   onPress={reset}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Reset spawn"
+                  accessibilityHint="Resets the debug map spawn"
+                  accessibilityState={{ disabled: false, busy: false }}
                 >
                   <Text style={styles.resetText}>Reset spawn</Text>
                 </Pressable>
@@ -1168,6 +1189,11 @@ export function ExplorePlay({ debug = false }: Props) {
                     pressed && styles.pressed,
                   ]}
                   onPress={onDebugZeroHealth}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear health"
+                  accessibilityHint="Sets debug health to zero"
+                  accessibilityState={{ disabled: false, busy: false }}
                 >
                   <Text style={styles.killText}>清空血量</Text>
                 </Pressable>
@@ -1177,6 +1203,11 @@ export function ExplorePlay({ debug = false }: Props) {
                     pressed && styles.pressed,
                   ]}
                   onPress={onDebugClearRun}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Complete run"
+                  accessibilityHint="Completes the debug run immediately"
+                  accessibilityState={{ disabled: false, busy: false }}
                 >
                   <Text style={styles.winText}>一键通关</Text>
                 </Pressable>
@@ -1193,7 +1224,10 @@ export function ExplorePlay({ debug = false }: Props) {
                   onValueChange={setSkipRandomEncounters}
                   trackColor={{ false: 'rgba(245,245,245,0.18)', true: '#d4b278' }}
                   thumbColor={colors.ink}
+                  accessibilityRole="switch"
                   accessibilityLabel="Skip random battles and fatigue pursuit"
+                  accessibilityHint="Toggles random battle encounters"
+                  accessibilityState={{ checked: skipRandomEncounters, disabled: false, busy: false }}
                 />
               </View>
             ) : null}
@@ -1271,7 +1305,10 @@ export function ExplorePlay({ debug = false }: Props) {
             ]}
             onPress={() => setMapOpen(true)}
             accessibilityRole="button"
+            hitSlop={8}
             accessibilityLabel="Open map"
+            accessibilityHint="Opens the tactical map"
+            accessibilityState={{ disabled: false, busy: false }}
           >
             <Ionicons name="map-outline" size={20} color="#0d2638" />
           </Pressable>
@@ -1519,11 +1556,13 @@ function PadButton({
   label,
   onPress,
   wide = false,
+  busy = false,
 }: {
   label: string;
   onPress: () => void;
   /** Slightly larger hit targets on phone; compact on wide side column */
   wide?: boolean;
+  busy?: boolean;
 }) {
   return (
     <Pressable
@@ -1535,6 +1574,8 @@ function PadButton({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`Move ${label}`}
+      accessibilityHint={busy ? 'Movement is temporarily busy' : `Activates ${label}`}
+      accessibilityState={{ disabled: false, busy }}
     >
       <Text style={styles.padBtnText}>{label}</Text>
     </Pressable>
@@ -1730,7 +1771,10 @@ const styles = StyleSheet.create({
   },
   backBtn: {
     alignSelf: 'flex-start',
-    paddingVertical: 4,
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 4,
   },
   backText: {
     color: colors.inkMuted,
