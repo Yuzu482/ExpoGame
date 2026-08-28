@@ -971,12 +971,20 @@ export function GridDuelPanel({
                       void tapHaptic();
                       onRotate(selectedCell);
                     }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`旋转${session.grid[selectedCell]?.name ?? '选中格子'}`}
+                    accessibilityHint="旋转选中格子的方向"
+                    accessibilityState={{ busy: cameraBusy }}
                   >
                     <Text style={styles.quickBtnText}>旋转 ↻</Text>
                   </Pressable>
                   <Pressable
                     style={styles.quickBtnCancel}
                     onPress={() => setSelectedCell(null)}
+                    accessibilityRole="button"
+                    accessibilityLabel="取消选择格子"
+                    accessibilityHint="清除当前选中的格子"
+                    accessibilityState={{ busy: cameraBusy }}
                   >
                     <Text style={styles.quickBtnCancelText}>取消</Text>
                   </Pressable>
@@ -1017,6 +1025,10 @@ export function GridDuelPanel({
                     void tapHaptic();
                     onPassChain();
                   }}
+                  accessibilityRole="button"
+                  accessibilityLabel="通过连锁"
+                  accessibilityHint="跳过当前连锁并继续战斗"
+                  accessibilityState={{ busy: cameraBusy }}
                 >
                   <Text style={styles.passText}>通过连锁</Text>
                 </Pressable>
@@ -1033,6 +1045,10 @@ export function GridDuelPanel({
                       void tapHaptic();
                       onUseItem(row.id);
                     }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`使用${row.def.name}`}
+                    accessibilityHint={`使用 1 个${row.def.name}，剩余 ${row.qty} 个`}
+                    accessibilityState={{ busy: cameraBusy }}
                   >
                     <Text style={styles.itemText}>
                       {row.def.name}×{row.qty}
@@ -1136,6 +1152,12 @@ export function GridDuelPanel({
               }}
               accessibilityRole="button"
               accessibilityLabel="收起手牌"
+              accessibilityHint="折友牌组并返回手牌摘要"
+              accessibilityState={{
+                disabled: draggingHand != null,
+                expanded: true,
+                busy: cameraBusy,
+              }}
             >
               <Ionicons name="chevron-down" size={15} color="#d8e5c2" />
               <Text style={styles.handCollapseText}>收起</Text>
@@ -1431,7 +1453,8 @@ export function GridDuelPanel({
               }}
               accessibilityRole="button"
               accessibilityLabel={`展开手牌，${session.hand.length} 张`}
-              accessibilityState={{ expanded: false }}
+              accessibilityHint="展开手牌以查看和操作卡牌"
+              accessibilityState={{ expanded: false, busy: cameraBusy }}
             >
               <View style={styles.handEntryCopy}>
                 <Text style={styles.handEntryKicker}>手牌</Text>
@@ -1466,6 +1489,11 @@ export function GridDuelPanel({
               }}
               accessibilityRole="button"
               accessibilityLabel={`结束第 ${session.turn} 回合`}
+              accessibilityHint="结束当前回合并执行战斗结算"
+              accessibilityState={{
+                disabled: draggingHand != null,
+                busy: cameraBusy,
+              }}
             >
               <View style={styles.advanceCopy}>
                 <Text style={styles.advanceText}>结束回合</Text>
@@ -2080,6 +2108,8 @@ const styles = StyleSheet.create({
   quickBtns: { flexDirection: 'row', gap: 8 },
   quickBtn: {
     flex: 1,
+    minWidth: 44,
+    minHeight: 44,
     paddingVertical: 6,
     borderRadius: 6,
     backgroundColor: 'rgba(245,245,245,0.1)',
@@ -2088,7 +2118,7 @@ const styles = StyleSheet.create({
   quickBtnText: { color: colors.ink, fontSize: 12, fontWeight: '600' },
   quickBtnPrimary: { backgroundColor: 'rgba(232,213,163,0.3)' },
   quickBtnPrimaryText: { color: '#e8d5a3', fontSize: 12, fontWeight: '700' },
-  quickBtnCancel: { paddingHorizontal: 12, paddingVertical: 6, justifyContent: 'center' },
+  quickBtnCancel: { minWidth: 44, minHeight: 44, paddingHorizontal: 12, paddingVertical: 6, justifyContent: 'center' },
   quickBtnCancelText: { color: colors.inkMuted, fontSize: 11 },
   playerHp: {
     marginTop: 6,
@@ -2179,6 +2209,8 @@ const styles = StyleSheet.create({
   },
   chainTitle: { color: '#3d472b', fontSize: 13, fontWeight: '700' },
   passBtn: {
+    minWidth: 44,
+    minHeight: 44,
     paddingVertical: 10,
     alignItems: 'center',
     borderRadius: 8,
@@ -2187,6 +2219,8 @@ const styles = StyleSheet.create({
   passText: { color: '#f0fae1', fontWeight: '700' },
   itemRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   itemBtn: {
+    minWidth: 44,
+    minHeight: 44,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: 'rgba(157,206,168,0.4)',
@@ -2512,6 +2546,7 @@ const styles = StyleSheet.create({
   },
   handEntry: {
     alignSelf: 'center',
+    minWidth: 44,
     width: '100%',
     maxWidth: 280,
     minHeight: 48,
@@ -2557,11 +2592,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   handCollapseButton: {
+    minWidth: 44,
+    minHeight: 44,
     position: 'absolute',
     zIndex: 120,
     top: 2,
     right: 4,
-    minHeight: 24,
     paddingHorizontal: 6,
     flexDirection: 'row',
     alignItems: 'center',
@@ -2907,6 +2943,7 @@ const styles = StyleSheet.create({
   },
   handHintSpell: { color: '#ffc6a5' },
   advance: {
+    minWidth: 44,
     minHeight: 48,
     flexDirection: 'row',
     justifyContent: 'center',
