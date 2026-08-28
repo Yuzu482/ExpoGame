@@ -120,25 +120,39 @@ export function linkProgram(
   fragSrc: string,
   uniformNames: readonly string[],
 ): ProgramBundle {
-  const vert = compile(gl, gl.VERTEX_SHADER, vertSrc);
-  const frag = compile(gl, gl.FRAGMENT_SHADER, fragSrc);
-  const program = gl.createProgram();
-  if (!program) throw new Error('createProgram failed');
-  gl.attachShader(program, vert);
-  gl.attachShader(program, frag);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    throw new Error(`Program link: ${gl.getProgramInfoLog(program)}`);
+  let vert: WebGLShader | null = null;
+  let frag: WebGLShader | null = null;
+  let program: WebGLProgram | null = null;
+  try {
+    vert = compile(gl, gl.VERTEX_SHADER, vertSrc);
+    frag = compile(gl, gl.FRAGMENT_SHADER, fragSrc);
+    program = gl.createProgram();
+    if (!program) throw new Error('createProgram failed');
+    gl.attachShader(program, vert);
+    gl.attachShader(program, frag);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(`Program link: ${gl.getProgramInfoLog(program)}`);
+    }
+    gl.deleteShader(vert);
+    gl.deleteShader(frag);
+    vert = null;
+    frag = null;
+    const uniforms: Record<string, WebGLUniformLocation | null> = {};
+    for (const name of uniformNames) {
+      uniforms[name] = gl.getUniformLocation(program, name);
+    }
+    return {
+      program,
+      aPos: gl.getAttribLocation(program, 'aPos'),
+      uniforms,
+    };
+  } catch (error) {
+    if (vert) gl.deleteShader(vert);
+    if (frag) gl.deleteShader(frag);
+    if (program) gl.deleteProgram(program);
+    throw error;
   }
-  const uniforms: Record<string, WebGLUniformLocation | null> = {};
-  for (const name of uniformNames) {
-    uniforms[name] = gl.getUniformLocation(program, name);
-  }
-  return {
-    program,
-    aPos: gl.getAttribLocation(program, 'aPos'),
-    uniforms,
-  };
 }
 
 function createTarget(
@@ -275,38 +289,61 @@ function uploadMap(
 
 /** Build programs + column/map textures; call once per GL context. */
 export function createFpGlState(gl: ExpoWebGLRenderingContext): FpGlState {
-  const buf = gl.createBuffer();
-  if (!buf) throw new Error('createBuffer failed');
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(
-    gl.ARRAY_BUFFER,
-    new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
-    gl.STATIC_DRAW,
-  );
+  let buf: WebGLBuffer | null = null;
+  let colTex: WebGLTexture | null = null;
+  let mapTex: WebGLTexture | null = null;
+  let scene: ProgramBundle | null = null;
+  let props: ProgramBundle | null = null;
+  let blit: ProgramBundle | null = null;
+  let fxaa: ProgramBundle | null = null;
+  try {
+    buf = gl.createBuffer();
+    if (!buf) throw new Error('createBuffer failed');
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+      gl.STATIC_DRAW,
+    );
 
-  const colTex = gl.createTexture();
-  if (!colTex) throw new Error('createTexture failed');
-  const mapTex = gl.createTexture();
-  if (!mapTex) throw new Error('createTexture failed');
+    colTex = gl.createTexture();
+    if (!colTex) throw new Error('createTexture failed');
+    mapTex = gl.createTexture();
+    if (!mapTex) throw new Error('createTexture failed');
 
-  return {
-    gl,
-    buf,
-    colTex,
-    colWidth: 0,
-    mapTex,
-    mapKey: '',
-    themeTex: null,
-    clearColor: [0.55, 0.68, 0.72, 1],
-    themeLook: { ...DEFAULT_THEME_LOOK },
-    proceduralSurfaces: false,
-    scene: linkProgram(gl, AA_VERT, SCENE_FRAG, SCENE_UNIFORM_NAMES),
-    props: linkProgram(gl, PROP_VERT, PROP_FRAG, PROP_UNIFORM_NAMES),
-    blit: linkProgram(gl, AA_VERT, BLIT_FRAG, ['uTex']),
-    fxaa: linkProgram(gl, AA_VERT, FXAA_FRAG, ['uTex', 'uInvRes']),
-    sceneTarget: null,
-    destroyed: false,
-  };
+    scene = linkProgram(gl, AA_VERT, SCENE_FRAG, SCENE_UNIFORM_NAMES);
+    props = linkProgram(gl, PROP_VERT, PROP_FRAG, PROP_UNIFORM_NAMES);
+    blit = linkProgram(gl, AA_VERT, BLIT_FRAG, ['uTex']);
+    fxaa = linkProgram(gl, AA_VERT, FXAA_FRAG, ['uTex', 'uInvRes']);
+
+    return {
+      gl,
+      buf,
+      colTex,
+      colWidth: 0,
+      mapTex,
+      mapKey: '',
+      themeTex: null,
+      clearColor: [0.55, 0.68, 0.72, 1],
+      themeLook: { ...DEFAULT_THEME_LOOK },
+      proceduralSurfaces: false,
+      scene,
+      props,
+      blit,
+      fxaa,
+      sceneTarget: null,
+      destroyed: false,
+    };
+  } catch (error) {
+    if (buf) gl.deleteBuffer(buf);
+    if (colTex) gl.deleteTexture(colTex);
+    if (mapTex) gl.deleteTexture(mapTex);
+    if (scene) gl.deleteProgram(scene.program);
+    if (props) gl.deleteProgram(props.program);
+    if (blit) gl.deleteProgram(blit.program);
+    if (fxaa) gl.deleteProgram(fxaa.program);
+    throw error;
+  }
 }
 
 export function destroyFpGlState(state: FpGlState): void {

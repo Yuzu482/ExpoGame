@@ -80,7 +80,7 @@ function SlotRow({ slotId, meta, onSelect, onCreate, onDelete }: SlotRowProps) {
          style={styles.deleteAction}
          onPress={onDelete}
          accessibilityRole="button"
-         accessibilityLabel={`Manage ${slotId} save`}
+         accessibilityLabel={`Delete ${slotId} save`}
          accessibilityHint="Deletes this saved expedition after confirmation"
          accessibilityState={{ disabled: false }}
        >
