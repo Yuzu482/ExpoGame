@@ -1,5 +1,7 @@
 import React from 'react';
 
+// 这里只保留预览入口，代码由同步脚本复制过去。后续功能统一改 src/。
+
 import { AppProviders } from './scripts/src/AppRoot';
 import SnackApp from './scripts/src/SnackApp';
 

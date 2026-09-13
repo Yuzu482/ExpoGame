@@ -33,7 +33,7 @@ import {
   checkSnackImports,
   relativeSpecifierPattern,
   walkSources,
-} from './check-snack-imports.ts';
+} from './check-snack-imports';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
