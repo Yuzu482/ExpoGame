@@ -2,7 +2,7 @@ import type { PropsWithChildren } from 'react';
 import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeLayout } from '../platform/safeLayout';
 
-// 先让出刘海和底部手势区域，内容太长就滚动，别靠缩小按钮硬塞。
+// Respect the notch and gesture area. Scroll long content instead of shrinking buttons.
 export function SafeModalFrame({ children, style, scroll = true }: PropsWithChildren<{
   style?: StyleProp<ViewStyle>; scroll?: boolean;
 }>) {

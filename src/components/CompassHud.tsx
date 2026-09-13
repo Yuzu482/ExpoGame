@@ -163,7 +163,7 @@ export function CompassHud({
   // A precise position marker on the ribbon itself, not just the status
   // pill's text — only once the exit reads as "found" (an undiscovered
   // exit only gets the vague pill text, no marker, so the ribbon doesn't
-  // contradict "尚未发现"). Clamped away from the outer edges so it never
+  // contradict "Not found"). Clamped away from the outer edges so it never
   // sits underneath an edge cluster badge when a POI is clustered nearby.
   const exitOnTrackX =
     exitFound && Math.abs(exitDelta) <= HALF_SPAN_DEG

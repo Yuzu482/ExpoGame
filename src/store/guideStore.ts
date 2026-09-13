@@ -3,7 +3,7 @@ import { create } from 'zustand';
 
 export type GuideTopic = 'explore' | 'battle';
 const KEY = 'expogame.quick-guide.v1';
-// 教程进度单独保存，别和本局存档混在一起。
+// Keep tutorial progress separate from the current run save.
 let hydration: Promise<void> | undefined;
 let writes = Promise.resolve();
 export const useGuideStore = create<{

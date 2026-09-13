@@ -29,7 +29,7 @@ function uniqueOwned(ownedIds: string[]): MemoryBeastDef[] {
   return out.sort((a, b) => b.atk - a.atk);
 }
 
-/** Choose which 忆念体 to summon for thin battle. */
+/** Choose which memory beast to summon for thin battle. */
 export function SummonPanel({
   visible,
   encounter,

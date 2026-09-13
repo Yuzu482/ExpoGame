@@ -6,7 +6,7 @@ import { eventSurface as theme } from '../theme/eventSurface';
 import { useGuideStore, type GuideTopic } from '../store/guideStore';
 
 export function useQuickGuide(topic: GuideTopic, eligible: boolean) {
-  // 看过就不再打断，需要时再从问号打开。探索和战斗分开记录。
+  // Show each guide once, with replay from the help button. Track exploration and battle separately.
   const ready = useGuideStore(s => s.ready);
   const seen = useGuideStore(s => s.seen[topic]);
   const [replay, setReplay] = useState(false);

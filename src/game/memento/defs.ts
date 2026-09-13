@@ -1,4 +1,4 @@
-/** 忆念体 companion defs — fighters reference effect-library ids */
+/** Memory beast definitions; fighters reference effect-library IDs. */
 
 import { collectStatMods, listEffects } from './effects';
 
@@ -24,7 +24,7 @@ export type MemoryBeastDef = {
 
 /**
  * Kit leans into chains:
- * - shade starts respond chains (弃影)
+ * - shade starts respond chains
  * - ember / iron follow with after_chain
  * - link opens on_summon and after_chain barriers
  */
@@ -127,7 +127,7 @@ export function describeBeastEffects(beast: MemoryBeastDef): string[] {
     ...(beast.overlaySkill ? [`[Tribute] Tribute at least as many other monsters as this monster has arrows: ${resourceSkillText(beast.overlaySkill)} (once per turn)`] : [])];
 }
 
-/** Pick the highest-ATK owned 忆念体. */
+/** Pick the highest-ATK owned memory beast. */
 export function pickFighter(mementos: string[]): MemoryBeastDef | null {
   let best: MemoryBeastDef | null = null;
   for (const id of mementos) {

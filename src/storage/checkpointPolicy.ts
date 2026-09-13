@@ -5,7 +5,7 @@ export function isCheckpoint(status: InMapStatus): boolean {
     (status.phase.kind === 'resolving' && !!status.phase.pathSelect));
 }
 
-// 一场战斗连同奖励一起结算，中途不落盘，避免重进后重复领奖。
+// Save the battle and its rewards together to prevent duplicate claims after reloading.
 export function checkpointAction(previous: InMapStatus | null, next: InMapStatus):
   { kind: 'save'; status: InMapStatus } | { kind: 'clear' } | { kind: 'hold' } {
   if (next.health <= 0 || (next.phase.kind === 'resolving' && (next.phase.gameOver || next.phase.runClear))) {

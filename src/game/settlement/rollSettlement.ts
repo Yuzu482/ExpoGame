@@ -41,7 +41,7 @@ function rollBattleFood(rng: Rng): SettlementItem[] {
 }
 
 function rollMementos(rng: Rng): SettlementMemento[] {
-  // ~40% chance of one 忆念体
+  // ~40% chance of one memory beast.
   if (rng() >= 0.4) return [];
   return [{ id: pickOne(rng, LOOT_MEMENTO_IDS) }];
 }

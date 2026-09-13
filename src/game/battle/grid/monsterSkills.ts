@@ -14,7 +14,7 @@ export function resourceSkillError(session: GridDuelSession, skill: MonsterResou
   return null;
 }
 export function monsterSkillError(session: GridDuelSession, cell: number, mode: 'full_link' | 'overlay', materials?: number[]): string | null {
-  // 这里先检查条件，不扣资源。确认能用以后，再交给战斗流程处理。
+  // Check eligibility without spending resources. The battle flow applies the skill afterward.
   if (session.phase !== 'main' || session.pendingChain || session.pendingEffect) return 'wrong_phase';
   const target = session.grid[cell];
   if (!isSkillMonster(target) || target.faceDown) return 'skill_target_invalid';

@@ -7,7 +7,7 @@ export type SettlementItem = {
   qty: number;
 };
 
-/** 忆念体 placeholder — full card def comes later */
+/** Memory beast reference; the full card definition is resolved later. */
 export type SettlementMemento = {
   id: string;
 };
@@ -17,7 +17,7 @@ export type SettlementResult = {
   money: number;
   experience: number;
   items: SettlementItem[];
-  /** 忆念体 ids granted by loot */
+  /** Memory beast IDs granted by loot. */
   mementos: SettlementMemento[];
   /** Set by battle; omitted for chest */
   outcome?: 'win' | 'lose';

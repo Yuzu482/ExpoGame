@@ -1,13 +1,13 @@
 /** Player duel resource caps (not full TCG — just encounter rules). */
 
 export type DuelRules = {
-  /** 精神负荷：场上最多几只怪兽 */
+  /** Mental load: maximum monsters on the field. */
   mentalLoad: number;
-  /** 通常召唤限制：每回合可通常召唤 / 盖放几次（默认 1） */
+  /** Normal summon limit: summons or sets per turn (default: 1). */
   normalSummonLimit: number;
-  /** 抽牌数：每回合抽牌阶段抽几张 */
+  /** Cards drawn during each turn's draw phase. */
   drawCount: number;
-  /** 手牌上限：回合结束时最多保留几张 */
+  /** Maximum cards kept in hand at the end of a turn. */
   handLimit: number;
 };
 

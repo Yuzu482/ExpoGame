@@ -1,18 +1,18 @@
 /**
  * Topology-driven dungeon generation.
  *
- * Pipeline (homotopy / graph 鈫?embedding 鈫?labels 鈫?terrain):
- * 1. **Sites** 鈥?place rooms as open disks with separation (no overlap).
- * 2. **1-skeleton** 鈥?Prim MST on room centers (connected, acyclic), then
- *    add a few proximity chords so 蟺鈧?is non-trivial (loops).
- * 3. **Roles by depth** 鈥?pick entrance on the spatial fringe; boss =
+ * Pipeline (homotopy / graph -> embedding -> labels -> terrain):
+ * 1. **Sites**: place rooms as open disks with separation (no overlap).
+ * 2. **1-skeleton**: Prim MST on room centers (connected, acyclic), then
+ *    add a few proximity chords to create loops.
+ * 3. **Roles by depth**: pick entrance on the spatial fringe; boss =
  *    graph-farthest room; shop / events / elites / chests by depth bands
  *    and branch vs critical-path membership. Normal fights are road ambushes.
- * 4. **Embed** 鈥?carve rooms + L-corridors along graph edges.
- * 5. **Terrain** 鈥?cliffs = outer boundary; ruined walls along critical
+ * 4. **Embed**: carve rooms + L-corridors along graph edges.
+ * 5. **Terrain**: cliffs = outer boundary; ruined walls along critical
  *    corridors; river along a non-critical edge (side branch).
  *
- * Guarantees: walkable component contains entrance鈫抌oss; deterministic seed.
+ * Guarantees: a walkable path connects entrance to boss; deterministic seed.
  */
 
 import { mulberry32, pickInt, pickOne, type SeededRng } from '../run/path/rng';
@@ -180,7 +180,7 @@ function edgeCorridorCells(
   return cells;
 }
 
-/** Prim MST on room centers 鈥?spanning tree of the floor. */
+/** Prim MST on room centers: spanning tree of the floor. */
 function buildMst(rooms: Room[]): Edge[] {
   if (rooms.length <= 1) return [];
   const n = rooms.length;
@@ -274,7 +274,7 @@ function bfsFrom(
   return { dist, parent };
 }
 
-/** Rooms on the unique BFS path root鈫抔oal (critical path). */
+/** Rooms on the unique BFS path from root to goal (critical path). */
 function pathNodes(parent: number[], goal: number): Set<number> {
   const path = new Set<number>();
   let cur = goal;
@@ -438,7 +438,7 @@ function applyTerrainTopology(
       if (r < 0.75) return 'wall_pillar';
       return 'wall';
     }
-    // Corridor junctions 鈫?structural ribs
+    // Corridor junctions become structural ribs.
     if (openNeighbors >= 3 && rng() < 0.55) return 'wall_pillar';
     if (nearCritical) {
       const r = rng();
@@ -554,7 +554,7 @@ function applyHazardPockets(
     if (pool.length === 0) return;
     const first = pickOne(rng, pool);
     blocks[idx(width, first.x, first.y)] = type;
-    // A small 1鈥? tile pocket makes terrain legible without sealing routes.
+    // A small 1-2 tile pocket makes terrain legible without sealing routes.
     if (rng() < (difficulty === 'nightmare' ? 0.8 : 0.6)) {
       const near = candidates().filter(
         (c) => Math.abs(c.x - first.x) + Math.abs(c.y - first.y) === 1,
@@ -647,7 +647,7 @@ export function generateDungeonMap(
   // through blank space. Explicit roomCount remains available for tests/tools.
   const targetRooms = Math.min(8, Math.max(5, options.roomCount ?? pickInt(rng, 6, 8)));
 
-  // 鈥斺€?1. Sites 鈥斺€?
+  // 1. Sites
   const rooms: Room[] = [];
   for (let i = 0; i < targetRooms; i++) {
     const room = tryPlaceRoom(rng, width, height, rooms, rooms.length);
@@ -679,14 +679,14 @@ export function generateDungeonMap(
     r1.cy = r1.y + Math.floor(r1.h / 2);
   }
 
-  // 鈥斺€?2. 1-skeleton: MST + chords 鈥斺€?
+  // 2. 1-skeleton: MST + chords
   const tree = buildMst(rooms);
   const chordCount = rooms.length >= 5 ? pickInt(rng, 1, 2) : rooms.length >= 4 ? 1 : 0;
   const chords = addChords(rooms, tree, rng, chordCount);
   const allEdges = [...tree, ...chords];
   const adj = buildAdj(rooms.length, allEdges);
 
-  // 鈥斺€?3. Roles by depth 鈥斺€?
+  // 3. Roles by depth
   // Entrance: room closest to map fringe (approach from outside).
   let entranceId = 0;
   let bestFringe = Infinity;
@@ -724,7 +724,7 @@ export function generateDungeonMap(
   const criticalPathEdges = pathEdges(parent, bossId);
   const maxDepth = Math.max(0, ...dist.filter((d) => d < Infinity));
 
-  // 鈥斺€?4. Embed 鈥斺€?
+  // 4. Embed
   const blocks: BlockType[] = Array.from(
     { length: width * height },
     () => 'wall' as BlockType,
@@ -744,7 +744,7 @@ export function generateDungeonMap(
     }
   }
 
-  // 鈥斺€?5. Content labels 鈥斺€?
+  // 5. Content labels
   const reserved = new Set<string>();
   const poiAnchors: { x: number; y: number }[] = [];
   const entranceRoom = rooms[entranceId]!;
@@ -905,7 +905,7 @@ export function generateDungeonMap(
     poiAnchors.push(cell);
   }
 
-  // 鈥斺€?6. Terrain topology 鈥斺€?
+  // 6. Terrain topology
   applyTerrainTopology(
     blocks,
     width,
