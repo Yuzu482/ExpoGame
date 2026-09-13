@@ -14,6 +14,7 @@ const checks = [
   ['test:battle-layout', 'npx tsx scripts/verify-battle-layout.ts'],
   ['test:audio-lifecycle', 'npx tsx scripts/verify-audio-lifecycle.ts'],
   ['test:app-lifecycle', 'npx tsx scripts/verify-app-lifecycle.ts'],
+  ['test:touch-guide', 'npx tsx scripts/verify-touch-guide.ts'],
 ] as const;
 
 let failed = 0;

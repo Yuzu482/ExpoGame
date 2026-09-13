@@ -1,4 +1,5 @@
 import { GameIcon, IconStat } from './GameIcon';
+import { GuideButton, QuickGuide, useQuickGuide } from './QuickGuide';
 import { BattleResourceHistory } from './BattleResourceHistory';
 import { changeText, type ResourceEvent } from '../game/battle/grid/resourceFeedback';
 import { describeBeastEffects } from '../game/memento/defs';
@@ -155,6 +156,7 @@ export function GridDuelPanel({
   const [arenaCell, setArenaCell] = useState<number | null>(null);
   const [cameraBusy, setCameraBusy] = useState(false);
   const [entryComplete, setEntryComplete] = useState(false);
+  const guide = useQuickGuide('battle', visible && entryComplete && !battleBagOpen && !detailCardId && !session.pendingEffect && !session.pendingChain);
   const dragInstanceIdRef = useRef<string | null>(null);
   const dropHandledRef = useRef(false);
   const gridRef = useRef<View | null>(null);
@@ -473,7 +475,7 @@ export function GridDuelPanel({
   // Keep the mobile board actionable; desktop can inspect the formation.
   // Dragging and pending chain placement also require the tactical projection.
   const tacticalViewActive = phoneLandscape || inspectBoard || selectedHand != null || draggingHand != null || !!pending;
-  const boardInteractive = tacticalViewActive && !effectOffer;
+  const boardInteractive = tacticalViewActive && !effectOffer && !guide.visible;
 
   const hint =
     session.phase === 'discard'
@@ -601,7 +603,7 @@ export function GridDuelPanel({
             <ScrollView style={landscapeLayout ? { maxHeight: regions.headerMaxHeight } : undefined} contentContainerStyle={{ gap: 4 }}>
             <View style={styles.headerTop}>
               <View style={styles.titleLockup}>
-                <Text style={styles.title}>Battle</Text>
+                <GuideButton onPress={guide.open} disabled={draggingHand != null} />
               </View>
               <View style={styles.headerActions}>
                 <BattleResourceHistory events={resourceEvents} log={session.log} />
@@ -1279,6 +1281,7 @@ export function GridDuelPanel({
                       (isUnit || kit?.role === 'spell' || kit?.role === 'field') &&
                       session.phase === 'main' &&
                       !pending &&
+                      !guide.visible &&
                       (selected || draggingHand === i)
                     }
                     priority={selected || draggingHand === i}
@@ -1436,6 +1439,7 @@ export function GridDuelPanel({
             </Pressable>
           ) : null}
         </Animated.View>
+        <QuickGuide topic="battle" visible={guide.visible} onClose={guide.close} />
         <InventoryPanel
           visible={battleBagOpen}
           backpack={backpack}

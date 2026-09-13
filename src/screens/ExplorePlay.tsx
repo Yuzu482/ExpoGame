@@ -1,4 +1,5 @@
 import { IconStat } from '../components/GameIcon';
+import { GuideButton, QuickGuide, useQuickGuide } from '../components/QuickGuide';
 import { exploreSwipe } from '../platform/touchControls';
 import { battleResourceEvent, type ResourceEvent } from '../game/battle/grid/resourceFeedback';
 import { useAppLifecycleStore } from '../store/appLifecycleStore';
@@ -167,7 +168,8 @@ export function ExplorePlay({ debug = false }: Props) {
   const [encounterReady, setEncounterReady] = useState(false);
   const [settlementReady, setSettlementReady] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
-  const inputBlocked = bagOpen || deckOpen || mapOpen;
+  const guide = useQuickGuide('explore', !!status && status.phase.kind === 'idle' && !bagOpen && !deckOpen && !mapOpen);
+  const inputBlocked = bagOpen || deckOpen || mapOpen || guide.visible;
   const [mapZoomIndex, setMapZoomIndex] = useState(1);
   const [miniMapOffset, setMiniMapOffset] = useState({ x: 0, y: 0 });
   const [playShellBox, setPlayShellBox] = useState({ width: 0, height: 0 });
@@ -1327,6 +1329,7 @@ export function ExplorePlay({ debug = false }: Props) {
 
       {phase.kind === 'idle' ? (
         <>
+          <View style={{ position: 'absolute', right: Math.max(insets.right, 14), bottom: Math.max(insets.bottom, 14) + 54, zIndex: 30, backgroundColor: 'rgba(10,20,24,0.85)', borderRadius: 22 }}><GuideButton onPress={guide.open} /></View>
           <Pressable
             style={({ pressed }) => [
               styles.mapButton,
@@ -1522,6 +1525,7 @@ export function ExplorePlay({ debug = false }: Props) {
         notice={deckNotice}
       />
       {!debug && resumeId === arrivalResumeId ? <GameArrivalTransition /> : null}
+      <QuickGuide topic="explore" visible={guide.visible} onClose={guide.close} />
     </View>
   );
 }
