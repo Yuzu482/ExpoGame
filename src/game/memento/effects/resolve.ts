@@ -180,5 +180,5 @@ export function collectTakeDamageOps(
 }
 
 export function formatEffectLine(effect: EffectDef): string {
-  return `【${effect.name}】${effect.text}`;
+  return `[${effect.name}]${effect.text}`;
 }

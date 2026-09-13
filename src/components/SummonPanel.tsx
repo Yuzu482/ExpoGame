@@ -1,3 +1,4 @@
+import { SafeModalFrame } from './SafeModalFrame';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { BattleEncounter } from '../game/battle/thinBattle';
@@ -45,9 +46,9 @@ export function SummonPanel({
       animationType="fade"
       onRequestClose={() => onSummon(null)}
     >
-      <View style={styles.backdrop}>
+      <SafeModalFrame style={styles.backdrop}>
         <View style={styles.sheet}>
-          <Text style={styles.title}>召唤忆念体</Text>
+          <Text style={styles.title}>Choose a monster</Text>
           <Text style={styles.subtitle}>
             vs {encounter.enemyName} · HP {encounter.enemyHp} · ATK{' '}
             {encounter.enemyAtk} / DEF {encounter.enemyDef}
@@ -55,7 +56,7 @@ export function SummonPanel({
 
           <View style={styles.list}>
             {roster.length === 0 ? (
-              <Text style={styles.empty}>没有可用的忆念体</Text>
+              <Text style={styles.empty}>No monsters available.</Text>
             ) : (
               roster.map((card) => (
                 <Pressable
@@ -90,10 +91,10 @@ export function SummonPanel({
             accessibilityRole="button"
             accessibilityLabel="Fight bare-handed"
           >
-            <Text style={styles.bareText}>空手应战（ATK 0）</Text>
+            <Text style={styles.bareText}>Fight unarmed (ATK 0)</Text>
           </Pressable>
         </View>
-      </View>
+      </SafeModalFrame>
     </Modal>
   );
 }

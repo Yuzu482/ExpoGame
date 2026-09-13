@@ -35,6 +35,10 @@ export type ThemeLook = {
   propMute?: number;
   /** 0..1 wall multi-scale / noise variation (world-continuous, seamless). */
   wallVar?: number;
+  /** Albedo saturation before lighting; 1 preserves the source texture palette. */
+  wallSaturation?: number;
+  /** Texture contrast around mid-grey, before lighting; 1 preserves the source. */
+  wallContrast?: number;
 };
 
 export type ExploreTheme = {

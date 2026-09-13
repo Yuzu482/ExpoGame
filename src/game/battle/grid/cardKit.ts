@@ -17,7 +17,7 @@ export type GridCardKit = {
   atk: number;
   def: number;
   effectIds: string[];
-  /** Can open a chain from hand (spells) or from cell (units) */
+  /** Can activate a field directly or open a monster chain from a cell */
   canOpen: boolean;
   /** Can follow an existing chain */
   canFollow: boolean;
@@ -85,61 +85,20 @@ const UNIT_KIT: Record<
   },
 };
 
-const SPELL_KIT: Record<
-  string,
-  Omit<GridCardKit, 'role' | 'name' | 'atk' | 'def' | 'effectIds' | 'arrows'>
-> = {
-  spell_spark: {
-    canOpen: true,
-    canFollow: true,
-    chainDamage: 6,
-    chainBlock: 0,
-    chainHeal: 0,
-  },
-  spell_ward: {
-    canOpen: true,
-    canFollow: true,
-    chainDamage: 0,
-    chainBlock: 5,
-    chainHeal: 0,
-  },
-  spell_draught: {
-    canOpen: true,
-    canFollow: true,
-    chainDamage: 0,
-    chainBlock: 0,
-    chainHeal: 8,
-  },
-  spell_overload: {
-    canOpen: true,
-    canFollow: true,
-    chainDamage: 20,
-    chainBlock: 0,
-    chainHeal: 0,
-  },
-  spell_surge: {
-    canOpen: true,
-    canFollow: true,
-    chainDamage: 0,
-    chainBlock: 5,
-    chainHeal: 10,
-  },
-};
-
 const FIELD_KIT: Record<
   string,
   Omit<GridCardKit, 'role' | 'name' | 'atk' | 'def' | 'effectIds' | 'arrows'>
 > = {
   field_embers: {
     canOpen: true,
-    canFollow: true,
+    canFollow: false,
     chainDamage: 3,
     chainBlock: 0,
     chainHeal: 0,
   },
   field_mist: {
     canOpen: true,
-    canFollow: true,
+    canFollow: false,
     chainDamage: 0,
     chainBlock: 4,
     chainHeal: 0,
@@ -179,13 +138,6 @@ export function getGridCardKit(cardId: string): GridCardKit | null {
   }
 
   if (card.kind === 'spell') {
-    const base = SPELL_KIT[cardId] ?? {
-      canOpen: true,
-      canFollow: true,
-      chainDamage: 4,
-      chainBlock: 0,
-      chainHeal: 0,
-    };
     return {
       role: 'spell',
       name: card.name,
@@ -194,14 +146,18 @@ export function getGridCardKit(cardId: string): GridCardKit | null {
       atk: 0,
       def: 0,
       effectIds: [],
-      ...base,
+      canOpen: false,
+      canFollow: false,
+      chainDamage: card.ops.reduce((sum, op) => sum + (op.op === 'damage_enemy' ? op.amount : 0), 0),
+      chainBlock: card.ops.reduce((sum, op) => sum + (op.op === 'gain_block' ? op.amount : 0), 0),
+      chainHeal: card.ops.reduce((sum, op) => sum + (op.op === 'heal_lp' ? op.amount : 0), 0),
     };
   }
 
   // Fields can now be played directly from hand into the single field slot.
   const base = FIELD_KIT[cardId] ?? {
     canOpen: true,
-    canFollow: true,
+    canFollow: false,
     chainDamage: 2,
     chainBlock: 2,
     chainHeal: 0,

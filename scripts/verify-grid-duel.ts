@@ -23,8 +23,33 @@ import {
 } from '../src/game/battle/grid';
 import { defaultDeckFromOwned } from '../src/game/deck/build';
 import { getCard } from '../src/game/cards/registry';
+import type { ArrowDir, GridDuelSession, HandCard } from '../src/game/battle/grid/types';
 
 let passed = 0;
+
+function makeHand(cardIds: string[], prefix = 'fixture-hand'): HandCard[] {
+  return cardIds.map((cardId, index) => ({ instanceId: `${prefix}-${index}`, cardId }));
+}
+
+function handInstance(session: { hand: HandCard[] }, index: number): string {
+  const card = session.hand[index];
+  assert.ok(card, `expected hand card at index ${index}`);
+  return card.instanceId;
+}
+
+function failureReason(result: unknown): string {
+  if (typeof result === 'object' && result !== null && 'reason' in result) {
+    return String((result as { reason: unknown }).reason);
+  }
+  return 'unexpected test operation failure';
+}
+
+function battleOf(status: InMapStatus): GridDuelSession {
+  if (status.phase.kind !== 'resolving' || !status.phase.battle) {
+    throw new Error('expected resolving battle');
+  }
+  return status.phase.battle;
+}
 
 const DEMO_MEMENTOS = [
   'memento_ember',
@@ -56,7 +81,7 @@ function seqRng(values: number[]): () => number {
 function startDuelFromTile(status: InMapStatus, rng = Math.random) {
   const started = beginDuel(status, rng);
   assert.equal(started.ok, true);
-  if (!started.ok) throw new Error(started.reason);
+  if (!started.ok) throw new Error(failureReason(started));
   return started.status;
 }
 
@@ -87,7 +112,7 @@ check('startGridDuel builds 9-cell grid', () => {
     undefined,
     seqRng([0.1, 0.2, 0.3, 0.4, 0.5]),
   );
-  assert.ok(duel);
+  if (!duel) throw new Error('expected grid duel');
   assert.equal(duel!.mode, 'grid_v1');
   assert.equal(duel!.grid.length, 9);
   assert.equal(duel!.phase, 'main');
@@ -106,7 +131,7 @@ check('place + open_cell + arrow follow chain bonus', () => {
   });
   s = applyMove(s, 'right', { rng: seqRng([0.2]) }).status;
   s = startDuelFromTile(s, seqRng([0.01]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
+  assert.ok(s.phase.kind === 'resolving' && battleOf(s));
 
   // Inject: ember in hand, empty grid; iron already on cell 5 (E of 4)
   const iron = {
@@ -115,7 +140,7 @@ check('place + open_cell + arrow follow chain bonus', () => {
     name: 'Iron Echo',
     atk: 14,
     def: 12,
-    arrows: ['W'] as const,
+    arrows: ['W'] as ArrowDir[],
     effectIds: [],
     chainedThisTurn: false,
   };
@@ -125,8 +150,8 @@ check('place + open_cell + arrow follow chain bonus', () => {
       kind: 'resolving',
       event: 'normal_battle',
       battle: {
-        ...s.phase.battle!,
-        hand: ['memento_ember', 'spell_spark'],
+        ...battleOf(s),
+        hand: makeHand(['memento_ember', 'spell_spark'], 'chain'),
         grid: [null, null, null, null, null, { ...iron, arrows: ['W'] }, null, null, null],
         enemyHp: 40,
         enemyMaxHp: 40,
@@ -138,29 +163,29 @@ check('place + open_cell + arrow follow chain bonus', () => {
     },
   };
 
-  let r = duelAct(s, { type: 'place', handIndex: 0, cell: 4 });
+  let r = duelAct(s, { type: 'place', handInstanceId: handInstance(battleOf(s), 0), cell: 4 });
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
+  if (!r.ok) throw new Error(failureReason(r));
   s = r.status;
-  assert.equal(s.phase.battle!.grid[4]?.cardId, 'memento_ember');
+  assert.equal(battleOf(s).grid[4]?.cardId, 'memento_ember');
   // Ember default arrows E,S — points to cell 5 (iron)
 
   r = duelAct(s, { type: 'open_cell', cell: 4 });
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
+  if (!r.ok) throw new Error(failureReason(r));
   s = r.status;
-  assert.ok(s.phase.battle!.pendingChain);
-  assert.ok(s.phase.battle!.pendingChain!.followCells.includes(5));
+  assert.ok(battleOf(s).pendingChain);
+  assert.ok(battleOf(s).pendingChain!.followCells.includes(5));
 
-  const hpAfterOpen = s.phase.battle!.enemyHp;
+  const hpAfterOpen = battleOf(s).enemyHp;
   r = duelAct(s, { type: 'follow_cell', cell: 5 });
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
+  if (!r.ok) throw new Error(failureReason(r));
   s = r.status;
   // CL2 linked should deal more than base iron alone would imply vs open
-  assert.ok(s.phase.battle!.enemyHp < hpAfterOpen);
+  assert.ok(battleOf(s).enemyHp < hpAfterOpen);
   assert.ok(
-    s.phase.battle!.log.some((l) => l.text.includes('连接') || l.text.includes('CL2')),
+    battleOf(s).log.some((l) => l.text.includes('Linked') || l.text.includes('CL2')),
   );
 });
 
@@ -182,7 +207,7 @@ check('enemy does not occupy grid; end_turn resolves intent', () => {
       kind: 'resolving',
       event: 'normal_battle',
       battle: {
-        ...s.phase.battle!,
+        ...battleOf(s),
         grid: [null, null, null, null, null, null, null, null, null],
         intent: { kind: 'attack', damage: 5 },
         intentMoveId: 'tackle',
@@ -195,11 +220,11 @@ check('enemy does not occupy grid; end_turn resolves intent', () => {
   };
   const r = duelAct(s, { type: 'end_turn' }, seqRng([0.5]));
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
+  if (!r.ok) throw new Error(failureReason(r));
   s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  assert.equal(s.phase.battle!.playerLp, 95);
-  assert.ok(s.phase.battle!.grid.every((c) => c == null));
+  assert.ok(s.phase.kind === 'resolving' && battleOf(s));
+  assert.equal(battleOf(s).playerLp, 95);
+  assert.ok(battleOf(s).grid.every((c) => c == null));
 });
 
 check('battle consumables are limited to one successful use per turn', () => {
@@ -214,26 +239,26 @@ check('battle consumables are limited to one successful use per turn', () => {
   });
   s = applyMove(s, 'right', { rng: seqRng([0.2]) }).status;
   s = startDuelFromTile(s, seqRng([0.01]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
+  assert.ok(s.phase.kind === 'resolving' && battleOf(s));
   s = {
     ...s,
     phase: {
       ...s.phase,
-      battle: { ...s.phase.battle!, playerLp: 40, playerLpMax: 100, phase: 'main', pendingChain: null },
+      battle: { ...battleOf(s), playerLp: 40, playerLpMax: 100, phase: 'main', pendingChain: null },
     },
   };
   let result = duelAct(s, { type: 'use_item', itemId: 'item_potion' });
   assert.equal(result.ok, true);
-  if (!result.ok) throw new Error(result.reason);
+  if (!result.ok) throw new Error(failureReason(result));
   s = result.status;
-  assert.equal(s.phase.battle!.itemsUsedThisTurn, 1);
+  assert.equal(battleOf(s).itemsUsedThisTurn, 1);
   result = duelAct(s, { type: 'use_item', itemId: 'item_potion' });
   assert.equal(result.ok, false);
-  if (!result.ok) assert.equal(result.reason, 'item_limit_reached');
+  if (!result.ok) assert.equal(failureReason(result), 'item_limit_reached');
   result = duelAct(s, { type: 'end_turn' }, seqRng([0.5]));
   assert.equal(result.ok, true);
-  if (!result.ok) throw new Error(result.reason);
-  assert.equal(result.status.phase.battle!.itemsUsedThisTurn, 0);
+  if (!result.ok) throw new Error(failureReason(result));
+  assert.equal(battleOf(result.status).itemsUsedThisTurn, 0);
 });
 
 check('chain scaling stays deliberately modest', () => {
@@ -255,7 +280,7 @@ check('field cards persist and modify duel calculations', () => {
   });
   s = applyMove(s, 'right', { rng: seqRng([0.2]) }).status;
   s = startDuelFromTile(s, seqRng([0.01]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
+  assert.ok(s.phase.kind === 'resolving' && battleOf(s));
 
   s = {
     ...s,
@@ -263,8 +288,8 @@ check('field cards persist and modify duel calculations', () => {
       kind: 'resolving',
       event: 'normal_battle',
       battle: {
-        ...s.phase.battle!,
-        hand: ['spell_spark', 'field_embers', 'field_mist'],
+        ...battleOf(s),
+        hand: makeHand(['spell_spark', 'field_embers', 'field_mist'], 'field'),
         grid: [null, null, null, null, null, null, null, null, null],
         enemyHp: 40,
         enemyMaxHp: 40,
@@ -280,21 +305,21 @@ check('field cards persist and modify duel calculations', () => {
   };
 
   // Normal spells are cell receivers now; field cards remain hand actions.
-  let r = duelAct(s, { type: 'open_hand', handIndex: 0 });
+  let r = duelAct(s, { type: 'open_hand', handInstanceId: handInstance(battleOf(s), 0) });
   assert.equal(r.ok, false);
-  r = duelAct(s, { type: 'open_hand', handIndex: 1 });
+  r = duelAct(s, { type: 'open_hand', handInstanceId: handInstance(battleOf(s), 1) });
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
+  if (!r.ok) throw new Error(failureReason(r));
   s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  assert.equal(s.phase.battle.activeField?.cardId, 'field_embers');
+  assert.ok(s.phase.kind === 'resolving' && battleOf(s));
+  assert.equal(battleOf(s).activeField?.cardId, 'field_embers');
   const unit = {
     uid: 'field_test_unit',
     cardId: 'memento_ember',
     name: 'Ember Wisp',
     atk: 10,
     def: 4,
-    arrows: ['E'] as const,
+    arrows: ['E'] as ArrowDir[],
     effectIds: [],
     chainedThisTurn: false,
   };
@@ -303,14 +328,14 @@ check('field cards persist and modify duel calculations', () => {
     uid: 'field_test_link',
     cardId: 'memento_link',
     name: 'Link Cub',
-    arrows: ['W'] as const,
+    arrows: ['W'] as ArrowDir[],
   };
   s = {
     ...s,
     phase: {
       ...s.phase,
       battle: {
-        ...s.phase.battle!,
+        ...battleOf(s),
         grid: [unit, linkUnit, null, null, null, null, null, null, null],
         pendingChain: null,
       },
@@ -318,9 +343,10 @@ check('field cards persist and modify duel calculations', () => {
   };
   r = duelAct(s, { type: 'open_cell', cell: 0 });
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  assert.ok(r.status.phase.kind === 'resolving' && r.status.phase.battle);
-  assert.equal(r.status.phase.battle.enemyHp, 27);
+  if (!r.ok) throw new Error(failureReason(r));
+  assert.ok(r.status.phase.kind === 'resolving' && battleOf(r.status));
+  // Ember: 10 ATK + 3 field bonus + 2 Scorch, against zero enemy DEF.
+  assert.equal(battleOf(r.status).enemyHp, 25);
 
   r = duelAct(
     {
@@ -328,8 +354,8 @@ check('field cards persist and modify duel calculations', () => {
       phase: {
         ...r.status.phase,
         battle: {
-          ...r.status.phase.battle!,
-          hand: ['field_mist'],
+          ...battleOf(r.status),
+          hand: makeHand(['field_mist'], 'field-mist'),
           grid: [null, null, null, null, null, null, null, null, null],
           pendingChain: null,
           phase: 'main',
@@ -337,17 +363,17 @@ check('field cards persist and modify duel calculations', () => {
         },
       },
     },
-    { type: 'open_hand', handIndex: 0 },
+    { type: 'open_hand', handInstanceId: 'field-mist-0' },
   );
-  if (!r.ok) throw new Error(r.reason);
-  assert.ok(r.status.phase.kind === 'resolving' && r.status.phase.battle);
-  assert.ok(r.status.phase.kind === 'resolving' && r.status.phase.battle);
-  assert.equal(r.status.phase.battle.activeField?.cardId, 'field_mist');
+  if (!r.ok) throw new Error(failureReason(r));
+  assert.ok(r.status.phase.kind === 'resolving' && battleOf(r.status));
+  assert.ok(r.status.phase.kind === 'resolving' && battleOf(r.status));
+  assert.equal(battleOf(r.status).activeField?.cardId, 'field_mist');
   r = duelAct(r.status, { type: 'end_turn' }, seqRng([0.5]));
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  assert.ok(r.status.phase.kind === 'resolving' && r.status.phase.battle);
-  assert.equal(r.status.phase.battle.playerLp, 94);
+  if (!r.ok) throw new Error(failureReason(r));
+  assert.ok(r.status.phase.kind === 'resolving' && battleOf(r.status));
+  assert.equal(battleOf(r.status).playerLp, 94);
 });
 
 check('field plays from hand into one slot, replaces, and can clear without using grid cells', () => {
@@ -359,22 +385,22 @@ check('field plays from hand into one slot, replaces, and can clear without usin
     undefined,
     seqRng([0.2]),
   );
-  assert.ok(duel);
-  duel = { ...duel!, hand: ['field_embers', 'field_mist'], grid: Array(9).fill(null), mana: 3, maxMana: 3 };
-  let r = applyGridCommand(duel!, { type: 'open_hand', handIndex: 0 });
+  if (!duel) throw new Error('expected grid duel');
+  duel = { ...duel!, hand: makeHand(['field_embers', 'field_mist'], 'field-slot'), grid: Array(9).fill(null), mana: 3, maxMana: 3 };
+  let r = applyGridCommand(duel!, { type: 'open_hand', handInstanceId: handInstance(duel!, 0) });
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
+  if (!r.ok) throw new Error(failureReason(r));
   duel = r.session;
   assert.equal(duel.activeField?.cardId, 'field_embers');
   assert.equal(duel.grid.every((u) => u == null), true);
-  r = applyGridCommand(duel, { type: 'open_hand', handIndex: 0 });
+  r = applyGridCommand(duel, { type: 'open_hand', handInstanceId: handInstance(duel!, 0) });
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
+  if (!r.ok) throw new Error(failureReason(r));
   duel = r.session;
   assert.equal(duel.activeField?.cardId, 'field_mist');
   r = applyGridCommand(duel, { type: 'clear_field' });
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
+  if (!r.ok) throw new Error(failureReason(r));
   assert.equal(r.session.activeField, null);
 });
 
@@ -387,22 +413,22 @@ check('spells use incoming-arrow activation and count every activated source arr
     undefined,
     seqRng([0.2]),
   );
-  assert.ok(duel);
-  const monster = (uid: string, cardId: string, arrows: readonly ('N' | 'E' | 'S' | 'W')[]) => ({
+  if (!duel) throw new Error('expected grid duel');
+  const monster = (uid: string, cardId: string, arrows: ArrowDir[]) => ({
     uid, cardId, name: cardId, atk: 10, def: 2, arrows, effectIds: [], chainedThisTurn: false, chainUses: 0, spentArrows: [],
   });
   duel = {
     ...duel!,
-    hand: ['spell_spark'],
+    hand: makeHand(['spell_spark'], 'spell'),
     mana: 3,
     maxMana: 3,
     grid: [monster('linkA', 'memento_link', ['S']), null, monster('linkB', 'memento_link', ['S']), monster('sourceA', 'memento_ember', ['E', 'N']), null, monster('sourceB', 'memento_ember', ['W', 'N']), null, null, null],
   };
-  let r = applyGridCommand(duel, { type: 'open_hand', handIndex: 0 });
+  let r = applyGridCommand(duel, { type: 'open_hand', handInstanceId: handInstance(duel!, 0) });
   assert.equal(r.ok, false);
-  r = applyGridCommand(duel, { type: 'place', handIndex: 0, cell: 4 });
+  r = applyGridCommand(duel, { type: 'place', handInstanceId: handInstance(duel, 0), cell: 4 });
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
+  if (!r.ok) throw new Error(failureReason(r));
   assert.equal(r.session.enemyHp, 93); // 6 base * (1 + 0.2 per second arrow)
   assert.equal(r.session.grid[3]?.chainedThisTurn, false);
   assert.equal(r.session.grid[3]?.chainUses, 0);
@@ -410,7 +436,7 @@ check('spells use incoming-arrow activation and count every activated source arr
   assert.equal(r.session.placesThisTurn, 0);
   const end = applyGridCommand(r.session, { type: 'end_turn' }, seqRng([0.5]));
   assert.equal(end.ok, true);
-  if (!end.ok) throw new Error(end.reason);
+  if (!end.ok) throw new Error(failureReason(end));
   assert.equal(end.session.grid[4], null);
   assert.ok(end.session.graveyard.includes('spell_spark'));
 
@@ -418,13 +444,13 @@ check('spells use incoming-arrow activation and count every activated source arr
     ...duel,
     grid: [monster('linkA2', 'memento_link', ['E']), null, null, monster('sourceA2', 'memento_ember', ['E', 'N']), null, null, null, null, null],
   };
-  r = applyGridCommand(noActivation, { type: 'place', handIndex: 0, cell: 4 });
+  r = applyGridCommand(noActivation, { type: 'place', handInstanceId: handInstance(noActivation, 0), cell: 4 });
   assert.equal(r.ok, false);
-  assert.equal(r.reason, 'spell_requires_activated_incoming');
+  assert.equal(failureReason(r), 'spell_requires_activated_incoming');
 
   // Two monsters can consume the normal summon limit; an eligible spell still
   // uses an empty cell because it is temporary, not a third summon.
-  r = applyGridCommand({ ...duel, placesThisTurn: duel.rules.placeLimit }, { type: 'place', handIndex: 0, cell: 4 });
+  r = applyGridCommand({ ...duel, placesThisTurn: duel.rules.placeLimit }, { type: 'place', handInstanceId: handInstance(duel, 0), cell: 4 });
   assert.equal(r.ok, true);
 });
 
@@ -447,7 +473,7 @@ check('autoplay can finish a duel', () => {
       kind: 'resolving',
       event: 'normal_battle',
       battle: {
-        ...s.phase.battle!,
+        ...battleOf(s),
         enemyHp: 12,
         enemyMaxHp: 12,
         enemyDef: 0,
@@ -467,7 +493,14 @@ check('autoplay can finish a duel', () => {
       ended = true;
       break;
     }
-    const duel = s.phase.battle!;
+    const duel = battleOf(s);
+    if (duel.pendingEffect) {
+      const r = duelAct(s, { type: 'resolve_effect', effectId: duel.pendingEffect.effectId, accept: true }, seqRng([0.5]));
+      if (!r.ok) throw new Error(failureReason(r));
+      s = r.status;
+      if (r.ended) { ended = true; break; }
+      continue;
+    }
     if (duel.pendingChain) {
       // Prefer follow when possible to deal more damage
       if (duel.pendingChain.followCells.length > 0) {
@@ -476,7 +509,7 @@ check('autoplay can finish a duel', () => {
           { type: 'follow_cell', cell: duel.pendingChain.followCells[0]! },
           seqRng([0.5]),
         );
-        if (!r.ok) throw new Error(r.reason);
+        if (!r.ok) throw new Error(failureReason(r));
         s = r.status;
         if (r.ended) {
           ended = true;
@@ -485,7 +518,7 @@ check('autoplay can finish a duel', () => {
         continue;
       }
       const r = duelAct(s, { type: 'pass_chain' }, seqRng([0.5]));
-      if (!r.ok) throw new Error(r.reason);
+      if (!r.ok) throw new Error(failureReason(r));
       s = r.status;
       if (r.ended) {
         ended = true;
@@ -494,13 +527,13 @@ check('autoplay can finish a duel', () => {
       continue;
     }
     if (duel.phase === 'discard') {
-      const r = duelAct(s, { type: 'discard', handIndex: 0 }, seqRng([0.5]));
-      if (!r.ok) throw new Error(r.reason);
+      const r = duelAct(s, { type: 'discard', handInstanceId: handInstance(duel, 0) }, seqRng([0.5]));
+      if (!r.ok) throw new Error(failureReason(r));
       s = r.status;
       continue;
     }
     const empty = duel.grid.findIndex((c) => c == null);
-    const mon = duel.hand.findIndex((id) => getCard(id)?.kind === 'monster');
+    const mon = duel.hand.findIndex((card) => getCard(card.cardId)?.kind === 'monster');
     if (
       duel.phase === 'main' &&
       empty >= 0 &&
@@ -509,10 +542,10 @@ check('autoplay can finish a duel', () => {
     ) {
       const r = duelAct(
         s,
-        { type: 'place', handIndex: mon, cell: empty },
+        { type: 'place', handInstanceId: handInstance(duel, mon), cell: empty },
         seqRng([0.5]),
       );
-      if (!r.ok) throw new Error(r.reason);
+      if (!r.ok) throw new Error(failureReason(r));
       s = r.status;
       if (r.ended) {
         ended = true;
@@ -523,7 +556,7 @@ check('autoplay can finish a duel', () => {
     const open = duel.grid.findIndex((u) => u && !u.chainedThisTurn);
     if (duel.phase === 'main' && open >= 0) {
       const r = duelAct(s, { type: 'open_cell', cell: open }, seqRng([0.5]));
-      if (!r.ok) throw new Error(r.reason);
+      if (!r.ok) throw new Error(failureReason(r));
       s = r.status;
       if (r.ended) {
         ended = true;
@@ -532,7 +565,7 @@ check('autoplay can finish a duel', () => {
       continue;
     }
     const r = duelAct(s, { type: 'end_turn' }, seqRng([0.1]));
-    if (!r.ok) throw new Error(r.reason);
+    if (!r.ok) throw new Error(failureReason(r));
     s = r.status;
     if (r.ended) {
       ended = true;
@@ -544,7 +577,7 @@ check('autoplay can finish a duel', () => {
   assert.equal(s.phase.settlement!.outcome, 'win');
 });
 
-check('CL3 chain refreshes chainedThisTurn state and adds spell energy', () => {
+check('CL3 refreshes monsters without minting spell resources', () => {
   let s = createInMapStatus({
     mapId: DEMO_MAP.id,
     blocks: cloneBlocks(DEMO_MAP),
@@ -556,17 +589,17 @@ check('CL3 chain refreshes chainedThisTurn state and adds spell energy', () => {
   });
   s = applyMove(s, 'right', { rng: seqRng([0.2]) }).status;
   s = startDuelFromTile(s, seqRng([0.01]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
+  assert.ok(s.phase.kind === 'resolving' && battleOf(s));
 
   // Setup: cell 4 (ember), cell 5 (iron), cell 2 (link)
-  const duel = s.phase.battle!;
+  const duel = battleOf(s);
   const unit4 = {
     uid: 'u4',
     cardId: 'memento_ember',
     name: 'Ember Wisp',
     atk: 10,
     def: 4,
-    arrows: ['E', 'N'] as const,
+    arrows: ['E', 'N'] as ArrowDir[],
     effectIds: [],
     chainedThisTurn: false,
   };
@@ -576,7 +609,7 @@ check('CL3 chain refreshes chainedThisTurn state and adds spell energy', () => {
     name: 'Iron Echo',
     atk: 14,
     def: 10,
-    arrows: ['W', 'N'] as const,
+    arrows: ['W', 'N'] as ArrowDir[],
     effectIds: [],
     chainedThisTurn: false,
   };
@@ -586,7 +619,7 @@ check('CL3 chain refreshes chainedThisTurn state and adds spell energy', () => {
     name: 'Link Cub',
     atk: 7,
     def: 7,
-    arrows: ['S'] as const,
+    arrows: ['S'] as ArrowDir[],
     effectIds: [],
     chainedThisTurn: false,
   };
@@ -599,10 +632,10 @@ check('CL3 chain refreshes chainedThisTurn state and adds spell energy', () => {
       battle: {
         ...duel,
         grid: [null, null, { ...unit2 }, null, { ...unit4 }, { ...unit5 }, null, null, null],
-        hand: ['spell_spark'],
+        hand: makeHand(['spell_spark'], 'spell'),
         enemyHp: 100,
         enemyMaxHp: 100,
-        spellEnergy: 0,
+        mana: 0,
       },
     },
   };
@@ -611,13 +644,13 @@ check('CL3 chain refreshes chainedThisTurn state and adds spell energy', () => {
   let r = duelAct(s, { type: 'open_cell', cell: 4 });
   assert.equal(r.ok, true);
   s = r.status;
-  assert.equal(s.phase.battle!.grid[4]?.chainedThisTurn, true);
+  assert.equal(battleOf(s).grid[4]?.chainedThisTurn, true);
 
   // Follow cell 5 (CL2)
   r = duelAct(s, { type: 'follow_cell', cell: 5 });
   assert.equal(r.ok, true);
   s = r.status;
-  assert.equal(s.phase.battle!.grid[5]?.chainedThisTurn, true);
+  assert.equal(battleOf(s).grid[5]?.chainedThisTurn, true);
 
   // Follow cell 2 (CL3)
   r = duelAct(s, { type: 'follow_cell', cell: 2 });
@@ -625,12 +658,13 @@ check('CL3 chain refreshes chainedThisTurn state and adds spell energy', () => {
   s = r.status;
 
   // CL3 reached! Check chain refresh: chainedThisTurn reset to false
-  assert.equal(s.phase.battle!.grid[4]?.chainedThisTurn, false);
-  assert.equal(s.phase.battle!.grid[5]?.chainedThisTurn, false);
-  assert.equal(s.phase.battle!.grid[2]?.chainedThisTurn, false);
+  assert.equal(battleOf(s).grid[4]?.chainedThisTurn, false);
+  assert.equal(battleOf(s).grid[5]?.chainedThisTurn, false);
+  assert.equal(battleOf(s).grid[2]?.chainedThisTurn, false);
 
-  // Check spell energy accumulated
-  assert.ok(s.phase.battle!.spellEnergy >= 3);
+  // Refresh does not grant free casting resources.
+  assert.equal(battleOf(s).mana, 0);
+  assert.equal('spellEnergy' in battleOf(s), false);
 });
 
 check('unlinked monster deals 0 damage while arrow-linked monster deals full damage', () => {
@@ -645,7 +679,7 @@ check('unlinked monster deals 0 damage while arrow-linked monster deals full dam
   });
   s = applyMove(s, 'right', { rng: seqRng([0.2]) }).status;
   s = startDuelFromTile(s, seqRng([0.01]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
+  assert.ok(s.phase.kind === 'resolving' && battleOf(s));
 
   // Standalone Ember on cell 0 with arrows S, W — points to cell 3 (empty), no unit on cell 3 or 1
   const lonelyEmber = {
@@ -654,7 +688,7 @@ check('unlinked monster deals 0 damage while arrow-linked monster deals full dam
     name: 'Ember Wisp',
     atk: 10,
     def: 4,
-    arrows: ['S', 'W'] as const,
+    arrows: ['S', 'W'] as ArrowDir[],
     effectIds: [],
     chainedThisTurn: false,
   };
@@ -665,7 +699,7 @@ check('unlinked monster deals 0 damage while arrow-linked monster deals full dam
       kind: 'resolving',
       event: 'normal_battle',
       battle: {
-        ...s.phase.battle!,
+        ...battleOf(s),
         grid: [{ ...lonelyEmber }, null, null, null, null, null, null, null, null],
         enemyHp: 50,
         enemyMaxHp: 50,
@@ -677,7 +711,7 @@ check('unlinked monster deals 0 damage while arrow-linked monster deals full dam
   const r = duelAct(s, { type: 'open_cell', cell: 0 });
   assert.equal(r.ok, true);
   // Enemy HP should remain 50 because lonely monster is not arrow-linked
-  assert.equal(r.status.phase.battle!.enemyHp, 50);
+  assert.equal(battleOf(r.status).enemyHp, 50);
 });
 
 console.log(`\n${passed} checks passed`);

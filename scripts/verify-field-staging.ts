@@ -8,7 +8,7 @@ const arena = readFileSync('src/components/BattleArenaStage.tsx', 'utf8');
 assert.match(panel, /fieldFrameRef\.current = frame/);
 assert.match(panel, /fieldDropActive=\{draggingHand != null && selectedField\}/);
 assert.match(panel, /fieldDropOver=\{fieldDragOver && fieldCanPlay\}/);
-assert.match(panel, /else if \(canDropField\)[\s\S]*onOpenHand\(index\)/);
+assert.match(panel, /else if \(canDropField\)[\s\S]*const handInstanceId = session\.hand\[index\]\?\.instanceId[\s\S]*onOpenHand\(handInstanceId\)/);
 assert.match(arena, /fieldDropTarget/);
 assert.match(arena, /fieldActivationKey/);
 assert.match(arena, /fieldSweepVisible/);

@@ -67,7 +67,9 @@ import {
 } from '../src/game/map/generateDungeon';
 import { buildFpFrame } from '../src/engine/fp/buildFpFrame';
 import { buildFpStagePaintBundle } from '../src/engine/fp/fpStageFrame';
-import { buildRayFrame, castRay, facingAngle, packColumnTexels, packMapTexels, unpackColumnTexel } from '../src/engine/fp';
+import { packColumnTexels, unpackColumnTexel } from '../src/engine/fp/columnTexel';
+import { facingAngle, packMapTexels } from '../src/engine/fp/mapTexel';
+import { buildRayFrame, castRay, type RayHit } from '../src/engine/fp/raycast';
 import {
   aaNeedsPostProcess,
 } from '../src/engine/fp/aaModes';
@@ -93,28 +95,27 @@ import {
   validateBattleDeck,
   DECK_MIN_SIZE,
 } from '../src/game/deck/editDeck';
+import type { ArrowDir, GridDuelSession, HandCard } from '../src/game/battle/grid/types';
 
 let passed = 0;
-let skipped = 0;
 
-/** Deferred grid-duel regression cases; focused coverage lives in verify-grid-duel.ts. */
-const SKIP_DEFERRED_GRID_CASES = [
-  'duel win:',
-  'duel phases:',
-  'end turn with over-hand',
-  'enemy intent resolves',
-  'flip face-down',
-  'battle potion heals',
-  'face-up shade veil',
-  'respond flip opens',
-  'discard shadow chains',
-  'face-up summon opens',
-  'boss multi_attack',
-  'boss charge locks',
-  'boss drain damages',
-  'spell deals damage',
-  'field mist reduces',
-];
+function handInstance(session: { hand: HandCard[] }, index: number): string {
+  const card = session.hand[index];
+  assert.ok(card, `expected hand card at index ${index}`);
+  return card.instanceId;
+}
+
+function battleOf(status: InMapStatus): GridDuelSession {
+  assert.equal(status.phase.kind, 'resolving');
+  if (status.phase.kind !== 'resolving' || !status.phase.battle) throw new Error('expected battle');
+  return status.phase.battle;
+}
+function resultReason(result: unknown): string {
+  if (typeof result === 'object' && result !== null && 'reason' in result) {
+    return String((result as { reason: unknown }).reason);
+  }
+  return 'unexpected test operation failure';
+}
 
 const DEMO_MEMENTOS = [
   'memento_ember',
@@ -129,11 +130,6 @@ const DEMO_MEMENTOS = [
 const DEMO_DECK = defaultDeckFromOwned(DEMO_MEMENTOS);
 
 function check(label: string, fn: () => void) {
-  if (SKIP_DEFERRED_GRID_CASES.some((p) => label.startsWith(p))) {
-    skipped += 1;
-    console.log(`  skip ${label}`);
-    return;
-  }
   try {
     fn();
     passed += 1;
@@ -147,7 +143,7 @@ function check(label: string, fn: () => void) {
 function mustStart(mapId = DEMO_MAP.id) {
   const r = startOnMap(mapId, {});
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
+  if (!r.ok) throw new Error(resultReason(r));
   return r.status;
 }
 
@@ -300,7 +296,7 @@ function startDuelFromTile(status: InMapStatus, rng: Rng = Math.random) {
   assert.ok(status.phase.battlePending, 'expected pre-battle surface');
   const started = beginDuel(status, rng);
   assert.equal(started.ok, true);
-  if (!started.ok) throw new Error(started.reason);
+  if (!started.ok) throw new Error(resultReason(started));
   assert.ok(
     started.status.phase.kind === 'resolving' && started.status.phase.battle,
   );
@@ -308,6 +304,37 @@ function startDuelFromTile(status: InMapStatus, rng: Rng = Math.random) {
 }
 
 /** Autoplay grid duel: place units, open/follow chains, end turn until settlement. */
+function freshGrid(enemyId = 'test_slime'): InMapStatus {
+  let s = createInMapStatus({
+    mapId: DEMO_MAP.id,
+    blocks: cloneBlocks(DEMO_MAP),
+    mapProgress: { demo: { entered: true } },
+    position: { x: 4, y: 1 },
+    health: 100,
+    mementos: [...DEMO_MEMENTOS],
+    battleDeck: [...DEMO_DECK],
+  });
+  s = applyMove(s, 'right', { rng: seqRng([0.99]) }).status;
+  const started = startDuelFromTile(s, seqRng([0.01, 0.2, 0.3, 0.4, 0.5]));
+  if (enemyId === 'test_slime') return started;
+  if (started.phase.kind !== 'resolving' || !started.phase.battle) return started;
+  const pattern = patternByEnemyId(enemyId);
+  const move = pattern.moves[0]!;
+  return { ...started, phase: { ...started.phase, battle: { ...started.phase.battle, enemyId, enemyName: pattern.name, enemyAtk: pattern.atk, enemyDef: pattern.def, enemyHp: pattern.hp, enemyMaxHp: pattern.hp, intent: move.intent, intentMoveId: move.id } } };
+}
+
+function withDuel(status: InMapStatus, patch: Partial<GridDuelSession>): InMapStatus {
+  const duel = battleOf(status);
+  return {
+    ...status,
+    phase: {
+      kind: 'resolving',
+      event: status.phase.kind === 'resolving' ? status.phase.event : 'normal_battle',
+      battle: { ...duel, ...patch },
+    },
+  };
+}
+
 function duelUntilEnd(status: InMapStatus, rng: Rng = Math.random, max = 120) {
   let s = status;
   for (let i = 0; i < max; i++) {
@@ -322,19 +349,28 @@ function duelUntilEnd(status: InMapStatus, rng: Rng = Math.random, max = 120) {
     const duel = s.phase.battle;
     if (!duel) throw new Error('expected duel');
 
+    if (duel.pendingEffect) {
+      const r = duelAct(s, { type: 'resolve_effect', effectId: duel.pendingEffect.effectId, accept: true }, rng);
+      assert.equal(r.ok, true);
+      if (!r.ok) throw new Error(resultReason(r));
+      s = r.status;
+      if (r.ended) return r;
+      continue;
+    }
+
     if (duel.pendingChain) {
       const r = duelAct(s, { type: 'pass_chain' }, rng);
       assert.equal(r.ok, true);
-      if (!r.ok) throw new Error(r.reason);
+      if (!r.ok) throw new Error(resultReason(r));
       s = r.status;
       if (r.ended) return r;
       continue;
     }
 
     if (duel.phase === 'discard') {
-      const r = duelAct(s, { type: 'discard', handIndex: 0 }, rng);
+      const r = duelAct(s, { type: 'discard', handInstanceId: handInstance(duel, 0) }, rng);
       assert.equal(r.ok, true);
-      if (!r.ok) throw new Error(r.reason);
+      if (!r.ok) throw new Error(resultReason(r));
       s = r.status;
       if (r.ended) return r;
       continue;
@@ -347,21 +383,21 @@ function duelUntilEnd(status: InMapStatus, rng: Rng = Math.random, max = 120) {
       duel.placesThisTurn < duel.rules.placeLimit &&
       emptyCell >= 0;
     if (canPlace) {
-      let handIndex = duel.hand.findIndex((id) => id === 'memento_ember');
-      if (handIndex < 0) {
-        handIndex = duel.hand.findIndex((id) => {
-          const c = getCard(id);
+      let handPosition = duel.hand.findIndex((card) => card.cardId === 'memento_ember');
+      if (handPosition < 0) {
+        handPosition = duel.hand.findIndex((card) => {
+          const c = getCard(card.cardId);
           return c?.kind === 'monster';
         });
       }
-      if (handIndex >= 0) {
+      if (handPosition >= 0) {
         const r = duelAct(
           s,
-          { type: 'place', handIndex, cell: emptyCell },
+          { type: 'place', handInstanceId: handInstance(duel, handPosition), cell: emptyCell },
           rng,
         );
         assert.equal(r.ok, true);
-        if (!r.ok) throw new Error(r.reason);
+        if (!r.ok) throw new Error(resultReason(r));
         s = r.status;
         if (r.ended) return r;
         continue;
@@ -373,7 +409,7 @@ function duelUntilEnd(status: InMapStatus, rng: Rng = Math.random, max = 120) {
     if (duel.phase === 'main' && openIdx >= 0) {
       const r = duelAct(s, { type: 'open_cell', cell: openIdx }, rng);
       assert.equal(r.ok, true);
-      if (!r.ok) throw new Error(r.reason);
+      if (!r.ok) throw new Error(resultReason(r));
       s = r.status;
       if (r.ended) return r;
       continue;
@@ -381,7 +417,7 @@ function duelUntilEnd(status: InMapStatus, rng: Rng = Math.random, max = 120) {
 
     const r = duelAct(s, { type: 'end_turn' }, rng);
     assert.equal(r.ok, true);
-    if (!r.ok) throw new Error(r.reason);
+    if (!r.ok) throw new Error(resultReason(r));
     s = r.status;
     if (r.ended) return r;
   }
@@ -675,210 +711,96 @@ check('non-repeatable map blocks second enter', () => {
   registerMap(oneshot);
   const first = startOnMap('oneshot_test', {});
   assert.equal(first.ok, true);
-  if (!first.ok) throw new Error(first.reason);
+  if (!first.ok) throw new Error(resultReason(first));
   const second = startOnMap('oneshot_test', first.status.mapProgress);
   assert.equal(second.ok, false);
   if (second.ok) throw new Error('expected already_entered');
-  assert.equal(second.reason, 'already_entered');
+  assert.equal(resultReason(second), 'already_entered');
 });
 
 check('duel win: summon, attack across turns, settle', () => {
-  let s = createInMapStatus({
-    mapId: DEMO_MAP.id,
-    blocks: cloneBlocks(DEMO_MAP),
-    mapProgress: { demo: { entered: true } },
-    position: { x: 4, y: 1 },
-    health: 100,
-    maxHealth: 100,
-    money: 0,
-    experience: 0,
-    mementos: [...DEMO_MEMENTOS],
-    battleDeck: [...DEMO_DECK],
+  const initial = withDuel(freshGrid(), {
+    enemyHp: 12,
+    enemyMaxHp: 12,
+    enemyDef: 0,
+    intent: { kind: 'defend', block: 1 },
+    intentMoveId: 'gel_armor',
+    hand: [],
+    deck: ['memento_ember', 'memento_iron', 'memento_link'],
   });
-  const rng = seqRng([0.1, 0.2, 0.3, 0.4, 0.5, 0, 0, 0, 0, 0.5]);
-  s = applyMove(s, 'right', { rng }).status;
-  s = startDuelFromTile(s, rng);
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-
-  const fought = duelUntilEnd(s, rng);
+  const fought = duelUntilEnd(initial, seqRng([0.5]), 80);
   assert.equal(fought.ended, true);
   assert.equal(fought.won, true);
-  const settled =
-    fought.status.phase.kind === 'resolving'
-      ? fought.status.phase.settlement
-      : undefined;
-  assert.ok(settled);
-  assert.equal(settled!.outcome, 'win');
-
-  const afterSettle = resolveEvent(fought.status);
-  assert.ok(afterSettle.phase.kind === 'resolving' && afterSettle.phase.cardDraft);
-  const after = skipCardDraft(afterSettle);
-  assert.equal(after.phase.kind, 'idle');
-  assert.equal(
-    getBlockAt(withRuntimeBlocks(getMap(after.mapId), after.blocks), 5, 1),
-    'road',
-  );
+  assert.ok(fought.status.phase.kind === 'resolving' && fought.status.phase.settlement);
+  assert.equal(fought.status.phase.settlement!.outcome, 'win');
 });
 
 check('duel phases: set summon then battle attack', () => {
-  let s = createInMapStatus({
-    mapId: DEMO_MAP.id,
-    blocks: cloneBlocks(DEMO_MAP),
-    mapProgress: { demo: { entered: true } },
-    position: { x: 4, y: 1 },
-    mementos: [...DEMO_MEMENTOS],
-    battleDeck: [...DEMO_DECK],
+  let s = withDuel(freshGrid(), {
+    hand: [
+      { instanceId: 'phase-ember', cardId: 'memento_ember' },
+      { instanceId: 'phase-iron', cardId: 'memento_iron' },
+    ],
+    deck: [],
+    enemyHp: 50,
+    enemyMaxHp: 50,
+    enemyDef: 0,
   });
-  s = applyMove(s, 'right', { rng: seqRng([0, 0.1, 0.2, 0.3, 0.4]) }).status;
-  s = startDuelFromTile(s, seqRng([0, 0.1, 0.2, 0.3, 0.4]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  let duel = s.phase.battle!;
-  assert.equal(duel.phase, 'set');
-
-  const handIndex = Math.max(0, duel.hand.findIndex((id) => id === 'memento_ember'));
-  let r = duelAct(s, { type: 'normal_summon', handIndex, faceDown: false });
+  let r = duelAct(s, { type: 'place', handInstanceId: 'phase-ember', cell: 4 });
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
+  if (!r.ok) throw new Error(resultReason(r));
   s = r.status;
-  duel = s.phase.kind === 'resolving' ? s.phase.battle! : duel;
-  assert.equal(duel.summonsThisTurn, 1);
-  assert.equal(duel.field.filter(Boolean).length, 1);
-
-  // Face-up summon may open after_chain (余烬共鸣); pass to continue
-  if (duel.pendingTiming?.kind === 'effect_choice') {
-    r = duelAct(s, { type: 'skip_offer' });
+  r = duelAct(s, { type: 'place', handInstanceId: 'phase-iron', cell: 5 });
+  assert.equal(r.ok, true);
+  if (!r.ok) throw new Error(resultReason(r));
+  s = r.status;
+  const beforeHp = battleOf(s).enemyHp;
+  r = duelAct(s, { type: 'open_cell', cell: 4 });
+  assert.equal(r.ok, true);
+  if (!r.ok) throw new Error(resultReason(r));
+  s = r.status;
+  assert.ok(battleOf(s).enemyHp < beforeHp);
+  if (battleOf(s).pendingChain) {
+    r = duelAct(s, { type: 'pass_chain' });
     assert.equal(r.ok, true);
-    if (!r.ok) throw new Error(r.reason);
+    if (!r.ok) throw new Error(resultReason(r));
     s = r.status;
-    duel = s.phase.kind === 'resolving' ? s.phase.battle! : duel;
   }
-
-  r = duelAct(s, { type: 'normal_summon', handIndex: 0, faceDown: false });
-  assert.equal(r.ok, false);
-  if (r.ok) throw new Error('expected no_summon_left');
-
-  r = duelAct(s, { type: 'advance' });
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  duel = s.phase.kind === 'resolving' ? s.phase.battle! : duel;
-  assert.equal(duel.phase, 'battle');
-
-  const beforeHp = duel.enemyHp;
-  r = duelAct(s, { type: 'attack', fieldIndex: 0 });
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  duel = s.phase.kind === 'resolving' ? s.phase.battle! : duel;
-  if (!r.ended) {
-    assert.ok(duel.enemyHp < beforeHp);
-    assert.equal(duel.field[0]?.attackedThisTurn, true);
-  }
+  assert.equal(battleOf(s).phase, 'main');
 });
 
 check('end turn with over-hand goes to discard', () => {
-  let s = createInMapStatus({
-    mapId: DEMO_MAP.id,
-    blocks: cloneBlocks(DEMO_MAP),
-    mapProgress: { demo: { entered: true } },
-    position: { x: 4, y: 1 },
-    mementos: [...DEMO_MEMENTOS],
-    battleDeck: [...DEMO_DECK],
-    duelRules: { handLimit: 2, drawCount: 0 },
-  });
-  s = applyMove(s, 'right', { rng: seqRng([0.5, 0.4, 0.3, 0.2, 0.1]) }).status;
-  s = startDuelFromTile(s, seqRng([0.5, 0.4, 0.3, 0.2, 0.1]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  // opening already drew to handLimit=2; advance set?battle?end without drawing
-  let r = duelAct(s, { type: 'advance' });
+  const base = battleOf(freshGrid());
+  const over = { ...base, hand: [...base.hand, { instanceId: 'extra-card', cardId: 'memento_ember' }] };
+  const r = duelAct(withDuel(freshGrid(), { ...over, phase: 'main', pendingChain: null }), { type: 'end_turn' }, seqRng([0.5]));
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  // battle end turn ??hand still 2, no discard
-  r = duelAct(s, { type: 'advance' });
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  assert.equal(s.phase.battle!.phase, 'draw');
-
-  // force oversized hand
-  const oversized = {
-    ...s,
-    phase: {
-      kind: 'resolving' as const,
-      event: 'normal_battle' as const,
-      battle: {
-        ...s.phase.battle!,
-        phase: 'battle' as const,
-        hand: [
-          'memento_ember',
-          'memento_shade',
-          'memento_iron',
-          'memento_ember',
-        ],
-      },
-    },
-  };
-  r = duelAct(oversized, { type: 'advance' });
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  assert.ok(r.status.phase.kind === 'resolving' && r.status.phase.battle);
-  assert.equal(r.status.phase.battle!.phase, 'discard');
-  assert.ok(r.status.phase.battle!.hand.length > 2);
-
-  r = duelAct(r.status, { type: 'discard', handIndex: 0 });
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  r = duelAct(r.status, { type: 'discard', handIndex: 0 });
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  assert.ok(r.status.phase.kind === 'resolving' && r.status.phase.battle);
-  assert.equal(r.status.phase.battle!.hand.length, 2);
-  assert.equal(r.status.phase.battle!.phase, 'draw');
+  if (!r.ok) throw new Error(resultReason(r));
+  assert.equal(battleOf(r.status).phase, 'discard');
+  const discarded = duelAct(r.status, { type: 'discard', handInstanceId: 'extra-card' });
+  assert.equal(discarded.ok, true);
+  if (!discarded.ok) throw new Error(resultReason(discarded));
+  assert.ok(battleOf(discarded.status).graveyard.includes('memento_ember'));
+  assert.equal(battleOf(discarded.status).phase, 'main');
 });
 
 check('enemy intent resolves on end turn and telegraphs next', () => {
-  let s = createInMapStatus({
-    mapId: DEMO_MAP.id,
-    blocks: cloneBlocks(DEMO_MAP),
-    mapProgress: { demo: { entered: true } },
-    position: { x: 4, y: 1 },
-    health: 100,
-    mementos: [...DEMO_MEMENTOS],
-    battleDeck: [...DEMO_DECK],
+  const initial = withDuel(freshGrid(), {
+    hand: [],
+    deck: [],
+    grid: Array(9).fill(null),
+    intent: { kind: 'attack', damage: 6 },
+    intentMoveId: 'tackle',
+    playerLp: 100,
+    playerBlock: 0,
   });
-  // Force first intent via controlled rng on start + end turn
-  s = applyMove(s, 'right', { rng: seqRng([0.01, 0.2, 0.3, 0.4, 0.5]) }).status;
-  s = startDuelFromTile(s, seqRng([0.01, 0.2, 0.3, 0.4, 0.5]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  const beforeIntent = s.phase.battle!.intent;
-  const beforeLp = s.phase.battle!.playerLp;
-
-  // skip set actions ? battle ? end turn (resolve intent)
-  let r = duelAct(s, { type: 'advance' }, seqRng([0.9]));
+  const r = duelAct(initial, { type: 'end_turn' }, seqRng([0.5]));
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  assert.equal(s.phase.battle!.phase, 'battle');
-
-  r = duelAct(s, { type: 'advance' }, seqRng([0.2]));
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  // After resolve: either still alive on draw phase, or lost
-  if (s.phase.battle) {
-    assert.ok(s.phase.battle.intent);
-    if (beforeIntent.kind === 'attack' || beforeIntent.kind === 'attack_defend') {
-      assert.ok(s.phase.battle.playerLp < beforeLp || s.phase.battle.phase === 'draw');
-    }
-    if (beforeIntent.kind === 'defend' || beforeIntent.kind === 'attack_defend') {
-      // block gained then may clear next cycle; after resolve+next turn block may be 0
-      assert.ok(true);
-    }
-  }
+  if (!r.ok) throw new Error(resultReason(r));
+  const next = battleOf(r.status);
+  assert.equal(next.playerLp, 94);
+  assert.equal(next.lastMoveId, 'tackle');
+  assert.notEqual(next.intentMoveId, 'tackle');
+  assert.ok(next.log.some((line) => line.text.includes('Next intent')));
 });
 
 check('effect library fields differentiate mementos', () => {
@@ -996,7 +918,7 @@ check('event offer grants memento when affordable', () => {
   assert.ok(choice);
   const picked = chooseEventOption(s, choice!.id);
   assert.equal(picked.ok, true);
-  if (!picked.ok) throw new Error(picked.reason);
+  if (!picked.ok) throw new Error(resultReason(picked));
   assert.ok(picked.status.mementos.length >= 1);
 });
 
@@ -1014,13 +936,13 @@ check('use potion restores HP and consumes item', () => {
   });
   const used = useItem(s, 'item_potion');
   assert.equal(used.ok, true);
-  if (!used.ok) throw new Error(used.reason);
+  if (!used.ok) throw new Error(resultReason(used));
   assert.equal(used.status.health, 70);
   assert.deepEqual(used.status.backpack, ['item_ration']);
 
   const ration = useItem(used.status, 'item_ration');
   assert.equal(ration.ok, true);
-  if (!ration.ok) throw new Error(ration.reason);
+  if (!ration.ok) throw new Error(resultReason(ration));
   assert.equal(ration.status.stamina, 75);
   assert.deepEqual(ration.status.backpack, []);
 });
@@ -1040,7 +962,7 @@ check('cannot use item while resolving or at full HP', () => {
   const busy = useItem(s, 'item_potion');
   assert.equal(busy.ok, false);
   if (busy.ok) throw new Error('expected busy');
-  assert.equal(busy.reason, 'busy');
+  assert.equal(resultReason(busy), 'busy');
 
   const idle = createInMapStatus({
     mapId: DEMO_MAP.id,
@@ -1054,7 +976,7 @@ check('cannot use item while resolving or at full HP', () => {
   const full = useItem(idle, 'item_potion');
   assert.equal(full.ok, false);
   if (full.ok) throw new Error('expected no_effect');
-  assert.equal(full.reason, 'no_effect');
+  assert.equal(resultReason(full), 'no_effect');
 });
 
 check('deck build validates ownership and size', () => {
@@ -1083,7 +1005,7 @@ check('deck build validates ownership and size', () => {
   });
   const saved = setBattleDeck(s, DEMO_DECK);
   assert.equal(saved.ok, true);
-  if (!saved.ok) throw new Error(saved.reason);
+  if (!saved.ok) throw new Error(resultReason(saved));
   assert.deepEqual(saved.status.battleDeck, DEMO_DECK);
 });
 
@@ -1105,130 +1027,55 @@ check('empty deck blocks confirm and stays on pre-battle surface', () => {
   const blocked = beginDuel(s);
   assert.equal(blocked.ok, false);
   if (blocked.ok) throw new Error('expected empty_deck');
-  assert.equal(blocked.reason, 'empty_deck');
+  assert.equal(resultReason(blocked), 'empty_deck');
 
   const fixed = setBattleDeck(s, DEMO_DECK);
   assert.equal(fixed.ok, true);
-  if (!fixed.ok) throw new Error(fixed.reason);
+  if (!fixed.ok) throw new Error(resultReason(fixed));
   s = fixed.status;
   const started = beginDuel(s, seqRng([0.1, 0.2, 0.3, 0.4, 0.5]));
   assert.equal(started.ok, true);
-  if (!started.ok) throw new Error(started.reason);
+  if (!started.ok) throw new Error(resultReason(started));
   assert.ok(
     started.status.phase.kind === 'resolving' && started.status.phase.battle,
   );
 });
 
 check('flip face-down grants block that absorbs intent damage', () => {
-  let s = createInMapStatus({
-    mapId: DEMO_MAP.id,
-    blocks: cloneBlocks(DEMO_MAP),
-    mapProgress: { demo: { entered: true } },
-    position: { x: 4, y: 1 },
-    health: 100,
-    mementos: [...DEMO_MEMENTOS],
-    battleDeck: [...DEMO_DECK],
+  const initial = withDuel(freshGrid(), {
+    hand: [{ instanceId: 'face-down-iron', cardId: 'memento_iron' }],
+    deck: [],
+    grid: Array(9).fill(null),
+    intent: { kind: 'attack', damage: 6 },
+    intentMoveId: 'tackle',
+    playerLp: 100,
+    playerBlock: 0,
   });
-  s = applyMove(s, 'right', { rng: seqRng([0.01]) }).status;
-  s = startDuelFromTile(s, seqRng([0.01]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-
-  // Force attack intent for predictable absorb
-  s = {
-    ...s,
-    phase: {
-      kind: 'resolving',
-      event: 'normal_battle',
-      battle: {
-        ...s.phase.battle!,
-        intent: { kind: 'attack', damage: 6 },
-        intentMoveId: 'tackle',
-        playerBlock: 0,
-      },
-    },
-  };
-
-  let r = duelAct(s, {
-    type: 'normal_summon',
-    handIndex: 0,
-    faceDown: true,
-  });
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  const faceDownIdx = s.phase.battle!.field.findIndex((m) => m?.faceDown);
-  assert.ok(faceDownIdx >= 0);
-
-  r = duelAct(s, { type: 'flip', fieldIndex: faceDownIdx });
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  // Player-turn flip may open on_flip / after_chain window
-  while (
-    s.phase.kind === 'resolving' &&
-    s.phase.battle?.pendingTiming?.kind === 'effect_choice'
-  ) {
-    r = duelAct(s, { type: 'skip_offer' });
-    assert.equal(r.ok, true);
-    if (!r.ok) throw new Error(r.reason);
-    s = r.status;
-  }
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  const block = s.phase.battle!.playerBlock;
-  assert.ok(block >= 1);
-  const lpBefore = s.phase.battle!.playerLp;
-
-  r = duelAct(s, { type: 'advance' }); // set ? battle
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  r = duelAct(s, { type: 'advance' }, seqRng([0.5])); // end turn ? resolve intent
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  // 6 damage vs block: LP loss = max(0, 6 - block)
-  const expectedLp = Math.max(0, lpBefore - Math.max(0, 6 - block));
-  assert.equal(s.phase.battle!.playerLp, expectedLp);
+  const placed = duelAct(initial, { type: 'place', handInstanceId: 'face-down-iron', cell: 4, faceDown: true });
+  assert.equal(placed.ok, true);
+  if (!placed.ok) throw new Error(resultReason(placed));
+  assert.equal(battleOf(placed.status).grid[4]?.faceDown, true);
+  const ended = duelAct(placed.status, { type: 'end_turn' }, seqRng([0.5]));
+  assert.equal(ended.ok, true);
+  if (!ended.ok) throw new Error(resultReason(ended));
+  assert.equal(battleOf(ended.status).playerLp, 100);
+  assert.ok(battleOf(ended.status).log.some((line) => line.text.includes('Block')));
+  const flipped = duelAct(ended.status, { type: 'flip', cell: 4 });
+  assert.equal(flipped.ok, true);
+  if (!flipped.ok) throw new Error(resultReason(flipped));
+  assert.equal(battleOf(flipped.status).grid[4]?.faceDown, false);
 });
 
 check('battle potion heals LP and consumes backpack item', () => {
-  let s = createInMapStatus({
-    mapId: DEMO_MAP.id,
-    blocks: cloneBlocks(DEMO_MAP),
-    mapProgress: { demo: { entered: true } },
-    position: { x: 4, y: 1 },
-    health: 40,
-    backpack: ['item_potion'],
-    mementos: [...DEMO_MEMENTOS],
-    battleDeck: [...DEMO_DECK],
-  });
-  s = applyMove(s, 'right', { rng: seqRng([0.2]) }).status;
-  s = startDuelFromTile(s, seqRng([0.2]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  // sync duel LP with low health
-  s = {
-    ...s,
-    phase: {
-      kind: 'resolving',
-      event: 'normal_battle',
-      battle: {
-        ...s.phase.battle!,
-        playerLp: 40,
-        playerLpMax: 100,
-      },
-    },
-  };
-
+  let s = freshGrid();
+  s = { ...s, backpack: ['item_potion'], phase: { kind: 'resolving', event: 'normal_battle', battle: { ...battleOf(s), playerLp: 40, playerLpMax: 100 } } };
   const r = duelAct(s, { type: 'use_item', itemId: 'item_potion' });
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
+  if (!r.ok) throw new Error(resultReason(r));
+  assert.equal(battleOf(r.status).playerLp, 70);
   assert.equal(r.status.health, 70);
+  assert.equal(battleOf(r.status).itemsUsedThisTurn, 1);
   assert.deepEqual(r.status.backpack, []);
-  assert.ok(r.status.phase.kind === 'resolving' && r.status.phase.battle);
-  assert.equal(r.status.phase.battle!.playerLp, 70);
 });
 
 check('registry has demo2 linked from demo exit', () => {
@@ -1272,7 +1119,7 @@ check('confirmMapTravel carries deck and marks demo2 entered', () => {
   s = applyMove(s, 'down').status;
   const travel = confirmMapTravel(s);
   assert.equal(travel.ok, true);
-  if (!travel.ok) throw new Error(travel.reason);
+  if (!travel.ok) throw new Error(resultReason(travel));
   assert.equal(travel.toMapId, 'demo2');
   assert.equal(travel.status.mapId, 'demo2');
   assert.deepEqual(travel.status.position, { x: 1, y: 1 });
@@ -1326,7 +1173,7 @@ check('demo2 exit returns to demo with progress preserved', () => {
   );
   const travel = confirmMapTravel(s);
   assert.equal(travel.ok, true);
-  if (!travel.ok) throw new Error(travel.reason);
+  if (!travel.ok) throw new Error(resultReason(travel));
   assert.equal(travel.status.mapId, 'demo');
   assert.equal(travel.status.money, 10);
   assert.deepEqual(travel.status.battleDeck, DEMO_DECK);
@@ -1368,7 +1215,7 @@ check('run save round-trips and strips mid-battle phase', () => {
 
   const parsed = deserializeRunSave(serializeRunSave(save));
   assert.equal(parsed.ok, true);
-  if (!parsed.ok) throw new Error(parsed.reason);
+  if (!parsed.ok) throw new Error(resultReason(parsed));
   assert.equal(parsed.save.status.mapId, 'demo');
   assert.equal(parsed.save.status.money, 55);
   assert.deepEqual(parsed.save.status.battleDeck, DEMO_DECK);
@@ -1388,7 +1235,7 @@ check('run save round-trips and strips mid-battle phase', () => {
     }),
   );
   assert.equal(legacy.ok, true);
-  if (!legacy.ok) throw new Error(legacy.reason);
+  if (!legacy.ok) throw new Error(resultReason(legacy));
   assert.equal(legacy.save.status.maxStamina, 15);
   assert.equal(legacy.save.status.stamina, 15);
 });
@@ -1457,532 +1304,247 @@ check('ambush encounter can roll non-slime minors', () => {
 });
 
 check('face-up shade veil reduces intent damage', () => {
-  let s = createInMapStatus({
-    mapId: DEMO_MAP.id,
-    blocks: cloneBlocks(DEMO_MAP),
-    mapProgress: { demo: { entered: true } },
-    position: { x: 4, y: 1 },
-    health: 100,
-    mementos: [...DEMO_MEMENTOS],
-    battleDeck: [...DEMO_DECK],
-  });
-  s = applyMove(s, 'right', { rng: seqRng([0.2]) }).status;
-  s = startDuelFromTile(s, seqRng([0.01]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
   const shade = {
-    uid: 'm_shade',
+    uid: 'veil-shade',
     cardId: 'memento_shade',
     name: 'Shade Pup',
-    atk: 6,
-    def: 8,
-    faceDown: false,
-    attackedThisTurn: false,
-    effectIds: ['eff_veil', 'eff_discard_shadow'],
-    effectLines: ['【影帷】受到伤害时减伤 2'],
+    atk: 0,
+    def: 0,
+    arrows: [],
+    effectIds: ['eff_veil'],
+    chainedThisTurn: false,
   };
-  s = {
-    ...s,
-    phase: {
-      kind: 'resolving',
-      event: 'elite_battle',
-      battle: {
-        ...s.phase.battle!,
-        field: [shade, null, null],
-        intent: { kind: 'attack', damage: 6 },
-        intentMoveId: 'tackle',
-        playerLp: 100,
-        playerBlock: 0,
-        enemyAtkBonus: 0,
-        activeField: null,
-        hand: [],
-        phase: 'battle',
-        pendingTiming: null,
-        banished: [],
-        effectUsedOnce: [],
-      },
-    },
-  };
-  const r = duelAct(s, { type: 'advance' }, seqRng([0.5]));
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  // 6 damage - 2 veil = 4
-  assert.equal(s.phase.battle!.playerLp, 96);
+  const initial = withDuel(freshGrid(), {
+    hand: [],
+    deck: [],
+    grid: [shade, ...Array(8).fill(null)],
+    intent: { kind: 'attack', damage: 6 },
+    intentMoveId: 'tackle',
+    playerLp: 100,
+    playerBlock: 0,
+  });
+  const r = duelAct(initial, { type: 'end_turn' }, seqRng([0.5]));
+  assert.equal(r.ok, true);
+  if (!r.ok) throw new Error(resultReason(r));
+  assert.equal(battleOf(r.status).playerLp, 96);
 });
 
 check('respond flip opens on_flip_defend offer; discard shadow banishes and draws', () => {
-  let s = createInMapStatus({
-    mapId: DEMO_MAP.id,
-    blocks: cloneBlocks(DEMO_MAP),
-    mapProgress: { demo: { entered: true } },
-    position: { x: 4, y: 1 },
-    health: 100,
-    mementos: [...DEMO_MEMENTOS],
-    battleDeck: [...DEMO_DECK],
-  });
-  s = applyMove(s, 'right', { rng: seqRng([0.2]) }).status;
-  s = startDuelFromTile(s, seqRng([0.01]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
   const shade = {
-    uid: 'm_shade2',
+    uid: 'respond-shade',
     cardId: 'memento_shade',
     name: 'Shade Pup',
-    atk: 6,
+    atk: 0,
     def: 8,
-    faceDown: true,
-    attackedThisTurn: false,
+    arrows: [],
     effectIds: ['eff_veil', 'eff_discard_shadow'],
-    effectLines: [],
+    chainedThisTurn: false,
+    faceDown: true,
   };
-  const deckBefore = ['memento_ember', 'memento_iron', 'spell_spark', 'spell_ward'];
-  s = {
-    ...s,
-    phase: {
-      kind: 'resolving',
-      event: 'elite_battle',
-      battle: {
-        ...s.phase.battle!,
-        field: [shade, null, null],
-        intent: { kind: 'attack', damage: 10 },
-        intentMoveId: 'tackle',
-        playerLp: 100,
-        playerBlock: 0,
-        enemyAtkBonus: 0,
-        activeField: null,
-        hand: [],
-        deck: [...deckBefore],
-        phase: 'battle',
-        pendingTiming: null,
-        banished: [],
-        effectUsedOnce: [],
-      },
-    },
-  };
-
-  let r = duelAct(s, { type: 'advance' }, seqRng([0.5]));
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  assert.equal(s.phase.battle!.pendingTiming?.kind, 'respond_attack');
-
-  r = duelAct(s, { type: 'respond_flip', fieldIndex: 0 }, seqRng([0.5]));
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  assert.equal(s.phase.battle!.pendingTiming?.kind, 'effect_choice');
-  assert.equal(s.phase.battle!.playerBlock, 8);
-  assert.equal(s.phase.battle!.field[0]?.faceDown, false);
-
-  r = duelAct(s, { type: 'activate_offer', effectId: 'eff_discard_shadow' }, seqRng([0.5]));
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  assert.equal(s.phase.battle!.pendingTiming, null);
-  assert.equal(s.phase.battle!.field[0], null);
-  assert.deepEqual(s.phase.battle!.banished, ['memento_shade']);
-  // 弃影抽 2 + 下回合抽牌阶段再抽 1
-  assert.equal(s.phase.battle!.hand.length, 3);
-  // block 8 absorbs 10 → LP -2
-  assert.equal(s.phase.battle!.playerLp, 98);
+  const secondShade = { ...shade, uid: 'respond-shade-2' };
+  const initial = withDuel(freshGrid(), {
+    hand: [],
+    deck: ['memento_ember', 'memento_iron', 'memento_link', 'spell_spark'],
+    grid: [shade, secondShade, ...Array(7).fill(null)],
+    intent: { kind: 'attack', damage: 10 },
+    intentMoveId: 'tackle',
+    playerLp: 100,
+    playerBlock: 0,
+  });
+  const ended = duelAct(initial, { type: 'end_turn' }, seqRng([0.5]));
+  assert.equal(ended.ok, true);
+  if (!ended.ok) throw new Error(resultReason(ended));
+  const pending = battleOf(ended.status).pendingEffect;
+  assert.ok(pending && pending.timing === 'on_flip_defend');
+  assert.equal(pending!.sourceCell, 0);
+  assert.deepEqual(pending!.offerIds, ['eff_discard_shadow']);
+  assert.deepEqual(pending!.offerSources, [1]);
+  assert.equal(battleOf(ended.status).playerBlock, 0); // guard is granted only if the response is accepted
+  const first = duelAct(ended.status, { type: 'resolve_effect', effectId: pending!.effectId, accept: true });
+  assert.equal(first.ok, true);
+  if (!first.ok) throw new Error(resultReason(first));
+  const secondPending = battleOf(first.status).pendingEffect;
+  assert.ok(secondPending && secondPending.sourceCell === 1);
+  const resolved = duelAct(first.status, { type: 'resolve_effect', effectId: secondPending!.effectId, accept: true });
+  assert.equal(resolved.ok, true);
+  if (!resolved.ok) throw new Error(resultReason(resolved));
+  const duel = battleOf(resolved.status);
+  assert.equal(duel.pendingEffect, null);
+  assert.equal(duel.banished?.filter((id) => id === 'memento_shade').length, 2);
+  assert.deepEqual(duel.hand.map((card) => card.cardId), ['memento_ember', 'memento_iron', 'memento_link', 'spell_spark']);
+  assert.equal(duel.playerLp, 100);
+  assert.equal(resolved.status.health, 100);
 });
 
 check('discard shadow chains into after_chain follow-up on another monster', () => {
-  let s = createInMapStatus({
-    mapId: DEMO_MAP.id,
-    blocks: cloneBlocks(DEMO_MAP),
-    mapProgress: { demo: { entered: true } },
-    position: { x: 4, y: 1 },
-    health: 100,
-    mementos: [...DEMO_MEMENTOS],
-    battleDeck: [...DEMO_DECK],
-  });
-  s = applyMove(s, 'right', { rng: seqRng([0.2]) }).status;
-  s = startDuelFromTile(s, seqRng([0.01]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  const shade = {
-    uid: 'm_shade_chain',
-    cardId: 'memento_shade',
-    name: 'Shade Pup',
-    atk: 6,
-    def: 8,
-    faceDown: true,
-    attackedThisTurn: false,
-    effectIds: ['eff_veil', 'eff_discard_shadow', 'eff_flip_ward'],
-    effectLines: [],
-  };
   const iron = {
-    uid: 'm_iron_chain',
+    uid: 'after-chain-iron',
     cardId: 'memento_iron',
     name: 'Iron Echo',
-    atk: 14,
-    def: 12,
-    faceDown: false,
-    attackedThisTurn: false,
-    effectIds: ['eff_bulk', 'eff_iron_pulse', 'eff_anchor'],
-    effectLines: [],
+    atk: 0,
+    def: 0,
+    arrows: ['N'] as ArrowDir[],
+    effectIds: ['eff_anchor'],
+    chainedThisTurn: false,
   };
-  s = {
-    ...s,
-    phase: {
-      kind: 'resolving',
-      event: 'elite_battle',
-      battle: {
-        ...s.phase.battle!,
-        field: [shade, iron, null],
-        intent: { kind: 'attack', damage: 10 },
-        intentMoveId: 'tackle',
-        playerLp: 100,
-        playerBlock: 0,
-        enemyAtkBonus: 0,
-        activeField: null,
-        hand: [],
-        deck: ['memento_ember', 'memento_ember', 'spell_spark'],
-        phase: 'battle',
-        pendingTiming: null,
-        banished: [],
-        effectUsedOnce: [],
-      },
-    },
-  };
-
-  let r = duelAct(s, { type: 'advance' }, seqRng([0.5]));
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  r = duelAct(s, { type: 'respond_flip', fieldIndex: 0 }, seqRng([0.5]));
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.equal(s.phase.battle!.pendingTiming?.kind, 'effect_choice');
-
-  r = duelAct(s, { type: 'activate_offer', effectId: 'eff_discard_shadow' }, seqRng([0.5]));
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  // Shade banished; iron still offers 铁锚连锁
-  assert.equal(s.phase.battle!.field[0], null);
-  assert.equal(s.phase.battle!.pendingTiming?.kind, 'effect_choice');
-  assert.equal(s.phase.battle!.pendingTiming?.timing, 'after_chain');
-  assert.ok(
-    s.phase.battle!.pendingTiming?.kind === 'effect_choice' &&
-      s.phase.battle!.pendingTiming.offers.some((o) => o.effectId === 'eff_anchor'),
-  );
-
-  r = duelAct(s, { type: 'activate_offer', effectId: 'eff_anchor' }, seqRng([0.5]));
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  // respond block 8 + chain block 3 = 11; absorbs 10 → LP full
-  assert.equal(s.phase.battle!.playerLp, 100);
-  assert.ok(s.phase.battle!.effectUsedOnce.includes('eff_anchor'));
+  const initial = withDuel(freshGrid(), {
+    hand: [],
+    deck: [],
+    grid: [null, null, null, null, iron, null, null, null, null],
+    enemyHp: 50,
+    enemyMaxHp: 50,
+  });
+  const opened = duelAct(initial, { type: 'open_cell', cell: 4 });
+  assert.equal(opened.ok, true, resultReason(opened));
+  if (!opened.ok) throw new Error(resultReason(opened));
+  const pending = battleOf(opened.status).pendingEffect;
+  assert.ok(pending && pending.timing === 'after_chain');
+  const resolved = duelAct(opened.status, { type: 'resolve_effect', effectId: pending!.effectId, accept: true });
+  assert.equal(resolved.ok, true);
+  if (!resolved.ok) throw new Error(resultReason(resolved));
+  const duel = battleOf(resolved.status);
+  assert.equal(duel.playerBlock, 6);
+  assert.ok(duel.usedEffects?.includes('eff_anchor'));
 });
 
 check('face-up summon opens on_summon chain window for Link Cub', () => {
-  let s = createInMapStatus({
-    mapId: DEMO_MAP.id,
-    blocks: cloneBlocks(DEMO_MAP),
-    mapProgress: { demo: { entered: true } },
-    position: { x: 4, y: 1 },
-    health: 100,
-    mementos: [...DEMO_MEMENTOS, 'memento_link'],
-    battleDeck: [...DEMO_DECK, 'memento_link'].slice(0, 20),
+  const initial = withDuel(freshGrid(), {
+    hand: [{ instanceId: 'summon-link', cardId: 'memento_link' }],
+    deck: ['memento_ember'],
+    grid: Array(9).fill(null),
+    enemyHp: 50,
+    enemyMaxHp: 50,
+    mana: 1,
   });
-  s = applyMove(s, 'right', { rng: seqRng([0.2]) }).status;
-  s = startDuelFromTile(s, seqRng([0.01]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  s = {
-    ...s,
-    phase: {
-      kind: 'resolving',
-      event: 'normal_battle',
-      battle: {
-        ...s.phase.battle!,
-        hand: ['memento_link'],
-        field: [null, null, null],
-        deck: ['memento_ember', 'spell_spark'],
-        phase: 'set',
-        summonsThisTurn: 0,
-        pendingTiming: null,
-        banished: [],
-        effectUsedOnce: [],
-      },
-    },
-  };
-  let r = duelAct(s, { type: 'normal_summon', handIndex: 0, faceDown: false }, seqRng([0.5]));
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  assert.equal(s.phase.battle!.pendingTiming?.kind, 'effect_choice');
-  assert.equal(s.phase.battle!.pendingTiming?.timing, 'on_summon');
-
-  const handBefore = s.phase.battle!.hand.length;
-  r = duelAct(s, { type: 'activate_offer', effectId: 'eff_echo_call' }, seqRng([0.5]));
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  assert.equal(s.phase.battle!.hand.length, handBefore + 1);
-  // Link barrier may open as after_chain
-  assert.equal(s.phase.battle!.pendingTiming?.kind, 'effect_choice');
-  assert.equal(s.phase.battle!.pendingTiming?.timing, 'after_chain');
+  const placed = duelAct(initial, { type: 'place', handInstanceId: 'summon-link', cell: 4 });
+  assert.equal(placed.ok, true);
+  if (!placed.ok) throw new Error(resultReason(placed));
+  const pending = battleOf(placed.status).pendingEffect;
+  assert.ok(pending && pending.timing === 'on_summon' && pending.effectId === 'eff_echo_call');
+  const resolved = duelAct(placed.status, { type: 'resolve_effect', effectId: pending!.effectId, accept: true });
+  assert.equal(resolved.ok, true);
+  if (!resolved.ok) throw new Error(resultReason(resolved));
+  assert.equal(battleOf(resolved.status).hand.length, 1);
+  assert.equal(battleOf(resolved.status).hand[0]!.cardId, 'memento_ember');
 });
 
 check('boss multi_attack hits block per segment', () => {
-  let s = createInMapStatus({
-    mapId: DEMO_MAP.id,
-    blocks: cloneBlocks(DEMO_MAP),
-    mapProgress: { demo: { entered: true } },
-    position: { x: 5, y: 5 },
-    health: 100,
-    mementos: [...DEMO_MEMENTOS],
-    battleDeck: [...DEMO_DECK],
+  const initial = withDuel(freshGrid('test_boss'), {
+    hand: [],
+    deck: [],
+    grid: Array(9).fill(null),
+    intent: { kind: 'multi_attack', hits: 2, damage: 7 },
+    intentMoveId: 'twin_crush',
+    playerLp: 100,
+    playerBlock: 8,
   });
-  s = applyMove(s, 'down', { rng: seqRng([0.2]) }).status;
-  s = startDuelFromTile(s, seqRng([0.01]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  s = {
-    ...s,
-    phase: {
-      kind: 'resolving',
-      event: 'boss',
-      battle: {
-        ...s.phase.battle!,
-        kind: 'boss',
-        enemyId: 'test_boss',
-        intent: { kind: 'multi_attack', hits: 2, damage: 7 },
-        intentMoveId: 'twin_crush',
-        playerBlock: 8,
-        playerLp: 100,
-        enemyAtkBonus: 0,
-      },
-    },
-  };
-  let r = duelAct(s, { type: 'advance' });
+  const r = duelAct(initial, { type: 'end_turn' }, seqRng([0.5]));
   assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  r = duelAct(s, { type: 'advance' });
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  r = duelAct(s, { type: 'advance' }, seqRng([0.5]));
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  // 8 block vs 7+7: first hit uses 7 block, second takes 1 block + 6 LP
-  assert.equal(s.phase.battle!.playerBlock, 0);
-  assert.equal(s.phase.battle!.playerLp, 94);
+  if (!r.ok) throw new Error(resultReason(r));
+  const duel = battleOf(r.status);
+  assert.equal(duel.playerLp, 94);
+  assert.equal(duel.playerBlock, 0);
+  assert.ok(duel.log.some((line) => line.text.includes('Hit 1')));
+  assert.ok(duel.log.some((line) => line.text.includes('Hit 2')));
 });
 
 check('boss charge locks next intent to heavy release', () => {
-  let s = createInMapStatus({
-    mapId: DEMO_MAP.id,
-    blocks: cloneBlocks(DEMO_MAP),
-    mapProgress: { demo: { entered: true } },
-    position: { x: 5, y: 5 },
-    health: 100,
-    mementos: [...DEMO_MEMENTOS],
-    battleDeck: [...DEMO_DECK],
-  });
-  s = applyMove(s, 'down', { rng: seqRng([0.2]) }).status;
-  s = startDuelFromTile(s, seqRng([0.01]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  s = {
-    ...s,
-    phase: {
-      kind: 'resolving',
-      event: 'boss',
-      battle: {
-        ...s.phase.battle!,
-        kind: 'boss',
-        enemyId: 'test_boss',
-        intent: { kind: 'charge', damage: 20 },
-        intentMoveId: 'core_charge',
-        playerLp: 100,
-        enemyAtkBonus: 0,
-      },
-    },
-  };
-  let r = duelAct(s, { type: 'advance' });
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  r = duelAct(s, { type: 'advance' });
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  r = duelAct(s, { type: 'advance' }, seqRng([0.9]));
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  assert.equal(s.phase.battle!.intentMoveId, CHARGED_RELEASE_MOVE_ID);
-  assert.equal(s.phase.battle!.intent.kind, 'attack');
-  if (s.phase.battle!.intent.kind === 'attack') {
-    assert.equal(s.phase.battle!.intent.damage, 20);
-  }
+  const s = freshGrid('test_boss');
+  const duel = battleOf(s);
+  const charged = { ...duel, intent: { kind: 'charge' as const, damage: 20 }, intentMoveId: 'core_charge' };
+  const r = duelAct({ ...s, phase: { kind: 'resolving', event: 'boss', battle: charged } }, { type: 'end_turn' }, seqRng([0.5]));
+  assert.equal(r.ok, true);
+  if (!r.ok) throw new Error(resultReason(r));
+  assert.equal(battleOf(r.status).intentMoveId, 'charged_release');
 });
 
 check('boss drain damages player and heals enemy', () => {
-  let s = createInMapStatus({
-    mapId: DEMO_MAP.id,
-    blocks: cloneBlocks(DEMO_MAP),
-    mapProgress: { demo: { entered: true } },
-    position: { x: 5, y: 5 },
-    health: 100,
-    mementos: [...DEMO_MEMENTOS],
-    battleDeck: [...DEMO_DECK],
+  const initial = withDuel(freshGrid('test_boss'), {
+    hand: [],
+    deck: [],
+    grid: Array(9).fill(null),
+    enemyHp: 30,
+    enemyMaxHp: 50,
+    intent: { kind: 'drain', damage: 9, heal: 8 },
+    intentMoveId: 'life_drain',
+    playerLp: 100,
+    playerBlock: 0,
   });
-  s = applyMove(s, 'down', { rng: seqRng([0.2]) }).status;
-  s = startDuelFromTile(s, seqRng([0.01]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  s = {
-    ...s,
-    phase: {
-      kind: 'resolving',
-      event: 'boss',
-      battle: {
-        ...s.phase.battle!,
-        kind: 'boss',
-        enemyId: 'test_boss',
-        enemyHp: 30,
-        enemyMaxHp: 50,
-        intent: { kind: 'drain', damage: 9, heal: 8 },
-        intentMoveId: 'blood_drain',
-        playerLp: 100,
-        playerBlock: 0,
-        enemyAtkBonus: 0,
-      },
-    },
-  };
-  let r = duelAct(s, { type: 'advance' });
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  r = duelAct(s, { type: 'advance' });
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  r = duelAct(s, { type: 'advance' }, seqRng([0.5]));
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  assert.equal(s.phase.battle!.playerLp, 91);
-  assert.equal(s.phase.battle!.enemyHp, 38);
+  const r = duelAct(initial, { type: 'end_turn' }, seqRng([0.5]));
+  assert.equal(r.ok, true);
+  if (!r.ok) throw new Error(resultReason(r));
+  const duel = battleOf(r.status);
+  assert.equal(duel.playerLp, 91);
+  assert.equal(duel.enemyHp, 38);
+  assert.ok(duel.log.some((line) => line.text.includes('Heal 8')));
 });
 
 check('spell deals damage from hand; field grants atk aura', () => {
-  let s = createInMapStatus({
-    mapId: DEMO_MAP.id,
-    blocks: cloneBlocks(DEMO_MAP),
-    mapProgress: { demo: { entered: true } },
-    position: { x: 4, y: 1 },
-    health: 100,
-    mementos: [...DEMO_MEMENTOS],
-    battleDeck: [...DEMO_DECK],
-  });
-  s = applyMove(s, 'right', { rng: seqRng([0.2]) }).status;
-  s = startDuelFromTile(s, seqRng([0.01]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  // Inject known hand: field then spell
-  s = {
-    ...s,
-    phase: {
-      kind: 'resolving',
-      event: 'normal_battle',
-      battle: {
-        ...s.phase.battle!,
-        hand: ['field_embers', 'spell_spark', 'memento_ember'],
-        deck: [],
-        enemyHp: 40,
-        enemyMaxHp: 40,
-        enemyDef: 0,
-        activeField: null,
-      },
-    },
+  const activator = {
+    uid: 'spell-activator',
+    cardId: 'memento_link',
+    name: 'Link Activator',
+    atk: 0,
+    def: 0,
+    arrows: ['S'] as ArrowDir[],
+    effectIds: [],
+    chainedThisTurn: false,
   };
-  let r = duelAct(s, { type: 'play_card', handIndex: 0 });
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  assert.equal(s.phase.battle!.activeField?.cardId, 'field_embers');
-  assert.deepEqual(s.phase.battle!.hand, ['spell_spark', 'memento_ember']);
-
-  r = duelAct(s, { type: 'play_card', handIndex: 0 });
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  assert.equal(s.phase.battle!.enemyHp, 34);
-  assert.ok(s.phase.battle!.graveyard.includes('spell_spark'));
-
-  // Summon ember and attack with +3 field aura
-  r = duelAct(s, { type: 'normal_summon', handIndex: 0, faceDown: false });
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  if (
-    s.phase.kind === 'resolving' &&
-    s.phase.battle?.pendingTiming?.kind === 'effect_choice'
-  ) {
-    r = duelAct(s, { type: 'skip_offer' });
-    assert.equal(r.ok, true);
-    if (!r.ok) throw new Error(r.reason);
-    s = r.status;
-  }
-  r = duelAct(s, { type: 'advance' }); // set ? battle
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  const hpBefore = s.phase.kind === 'resolving' ? s.phase.battle!.enemyHp : 0;
-  r = duelAct(s, { type: 'attack', fieldIndex: 0 });
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  // Ember battle ATK with mods; +3 field should increase damage vs DEF 0
-  assert.ok(s.phase.battle!.enemyHp < hpBefore);
+  const source = {
+    uid: 'spell-source',
+    cardId: 'memento_ember',
+    name: 'Ember Source',
+    atk: 0,
+    def: 0,
+    arrows: ['E'] as ArrowDir[],
+    effectIds: [],
+    chainedThisTurn: false,
+  };
+  const initial = withDuel(freshGrid(), {
+    hand: [
+      { instanceId: 'field-embers', cardId: 'field_embers' },
+      { instanceId: 'spell-spark', cardId: 'spell_spark' },
+    ],
+    deck: [],
+    grid: [activator, null, null, source, null, null, null, null, null],
+    enemyHp: 50,
+    enemyMaxHp: 50,
+    enemyDef: 0,
+    mana: 3,
+  });
+  const field = duelAct(initial, { type: 'open_hand', handInstanceId: 'field-embers' });
+  assert.equal(field.ok, true);
+  if (!field.ok) throw new Error(resultReason(field));
+  assert.equal(battleOf(field.status).activeField?.cardId, 'field_embers');
+  const spell = duelAct(field.status, { type: 'place', handInstanceId: 'spell-spark', cell: 4 });
+  assert.equal(spell.ok, true, resultReason(spell));
+  if (!spell.ok) throw new Error(resultReason(spell));
+  const duel = battleOf(spell.status);
+  assert.equal(duel.enemyHp, 44);
+  assert.equal(duel.activeField?.auras[0]?.amount, 3);
+  assert.equal(duel.grid[4]?.role, 'spell');
+  assert.equal(duel.mana, 1);
 });
 
 check('field mist reduces intent damage', () => {
-  let s = createInMapStatus({
-    mapId: DEMO_MAP.id,
-    blocks: cloneBlocks(DEMO_MAP),
-    mapProgress: { demo: { entered: true } },
-    position: { x: 4, y: 1 },
-    health: 100,
-    mementos: [...DEMO_MEMENTOS, 'field_mist'],
-    battleDeck: [...DEMO_DECK],
+  const initial = withDuel(freshGrid(), {
+    hand: [{ instanceId: 'field-mist', cardId: 'field_mist' }],
+    deck: [],
+    grid: Array(9).fill(null),
+    intent: { kind: 'attack', damage: 6 },
+    intentMoveId: 'tackle',
+    playerLp: 100,
+    playerBlock: 0,
+    mana: 3,
   });
-  s = applyMove(s, 'right', { rng: seqRng([0.2]) }).status;
-  s = startDuelFromTile(s, seqRng([0.01]));
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  s = {
-    ...s,
-    phase: {
-      kind: 'resolving',
-      event: 'normal_battle',
-      battle: {
-        ...s.phase.battle!,
-        hand: ['field_mist'],
-        intent: { kind: 'attack', damage: 6 },
-        intentMoveId: 'tackle',
-        playerLp: 100,
-        playerBlock: 0,
-        enemyAtkBonus: 0,
-        activeField: null,
-      },
-    },
-  };
-  let r = duelAct(s, { type: 'play_card', handIndex: 0 });
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  r = duelAct(s, { type: 'advance' });
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  r = duelAct(s, { type: 'advance' });
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  r = duelAct(s, { type: 'advance' }, seqRng([0.5]));
-  if (!r.ok) throw new Error(r.reason);
-  s = r.status;
-  assert.ok(s.phase.kind === 'resolving' && s.phase.battle);
-  // 6 damage ? 2 field reduce = 4
-  assert.equal(s.phase.battle!.playerLp, 96);
+  const field = duelAct(initial, { type: 'open_hand', handInstanceId: 'field-mist' });
+  assert.equal(field.ok, true);
+  if (!field.ok) throw new Error(resultReason(field));
+  const r = duelAct(field.status, { type: 'end_turn' }, seqRng([0.5]));
+  assert.equal(r.ok, true);
+  if (!r.ok) throw new Error(resultReason(r));
+  assert.equal(battleOf(r.status).playerLp, 96);
+  assert.ok(battleOf(r.status).log.some((line) => line.text.includes('field reduction 2')));
 });
 
 check('ensureSpellFieldAvailability injects missing spell/field into save', () => {
@@ -2050,7 +1612,7 @@ check('battle win settlement confirm opens card draft', () => {
   const picked = after.phase.cardDraft!.choices[0]!;
   const done = confirmCardDraft(after, [picked]);
   assert.equal(done.ok, true);
-  if (!done.ok) throw new Error(done.reason);
+  if (!done.ok) throw new Error(resultReason(done));
   assert.ok(done.status.mementos.includes(picked));
   assert.ok(done.status.battleDeck.includes(picked));
   assert.equal(done.status.phase.kind, 'idle');
@@ -2114,15 +1676,12 @@ check('battle lose with LP 0 opens game over', () => {
   };
   const after = resolveEvent(s);
   assert.equal(after.health, 0);
-  assert.ok(after.phase.kind === 'resolving' && after.phase.gameOver);
-  assert.equal(after.phase.gameOver!.reason, 'lp_zero');
-  assert.equal(after.phase.gameOver!.enemyName, '???');
+  if (after.phase.kind !== 'resolving' || !after.phase.gameOver) throw new Error('expected game over');
+  assert.equal(after.phase.gameOver.reason, 'lp_zero');
+  assert.equal(after.phase.gameOver.enemyName, '???');
   // Dedicated confirm ? resolve again does not clear game over
-  assert.ok(resolveEvent(after).phase.kind === 'resolving');
-  assert.ok(
-    resolveEvent(after).phase.kind === 'resolving' &&
-      resolveEvent(after).phase.gameOver,
-  );
+  const stillGameOver = resolveEvent(after);
+  assert.ok(stillGameOver.phase.kind === 'resolving' && stillGameOver.phase.gameOver);
 });
 
 check('debugZeroHealth on map opens game over', () => {
@@ -2173,10 +1732,8 @@ check('exit with links.clear opens run clear', () => {
   s = beginRunClear(s, { reason: 'exit', mapId: 'demo' });
   assert.ok(s.phase.kind === 'resolving' && s.phase.runClear);
   assert.equal(s.phase.runClear!.reason, 'exit');
-  assert.equal(resolveEvent(s).phase.kind, 'resolving');
-  assert.ok(
-    resolveEvent(s).phase.kind === 'resolving' && resolveEvent(s).phase.runClear,
-  );
+  const stillRunClear = resolveEvent(s);
+  assert.ok(stillRunClear.phase.kind === 'resolving' && stillRunClear.phase.runClear);
 });
 
 check('step onto clear-exit tile opens run clear', () => {
@@ -2198,6 +1755,7 @@ check('step onto clear-exit tile opens run clear', () => {
       'wall',
     ],
     repeatable: true,
+    nodes: [],
     links: { clear: true },
   });
   let s = createInMapStatus({
@@ -2397,7 +1955,7 @@ check('food restores stamina immediately and heals by move count', () => {
   });
   const used = useItem(base, 'item_field_feast');
   assert.equal(used.ok, true);
-  if (!used.ok) throw new Error(used.reason);
+  if (!used.ok) throw new Error(resultReason(used));
   assert.equal(used.status.stamina, 12);
   assert.equal(used.status.foodHotHealthPerMove, 2);
   assert.equal(used.status.foodHotMovesRemaining, 4);
@@ -2598,6 +2156,7 @@ check('raycast reports ruined / cliff materials', () => {
       'cliff',
     ],
     repeatable: true,
+    nodes: [],
   };
   const ruined = castRay(tiny, { x: 1.5, y: 1.5 }, 0);
   assert.equal(ruined.material, 1);
@@ -2616,7 +2175,7 @@ check('prepareRunDungeon registers and can startOnMap', () => {
     battleDeck: [...DEMO_DECK],
   });
   assert.equal(started.ok, true);
-  if (!started.ok) throw new Error(started.reason);
+  if (!started.ok) throw new Error(resultReason(started));
   assert.equal(started.status.mapId, map.id);
   assert.equal(
     getBlockAt(
@@ -2647,6 +2206,7 @@ check('buildFpFrame sees wall ahead and side solids', () => {
       'wall',
     ],
     repeatable: true,
+    nodes: [],
   };
   registerMap(tiny);
   const frame = buildFpFrame(tiny, { x: 1, y: 1 }, 'up');
@@ -2692,6 +2252,7 @@ check('castRay hits north wall from center', () => {
       'wall',
     ],
     repeatable: true,
+    nodes: [],
   };
   const hit = castRay(tiny, { x: 1.5, y: 1.5 }, facingAngle('up'));
   assert.ok(hit.dist < 1.1);
@@ -2733,6 +2294,7 @@ check('buildRayFrame flat wall uses camera-plane distance (no fish-eye)', () => 
       'wall',
     ],
     repeatable: true,
+    nodes: [],
   };
   const frame = buildRayFrame(hall, { x: 2, y: 2 }, 'up', 17, Math.PI / 3, 0);
   const center = frame.hits[8]!;
@@ -2749,7 +2311,7 @@ check('buildRayFrame flat wall uses camera-plane distance (no fish-eye)', () => 
 });
 
 check('packColumnTexels stores RGBA8 nearest-ready strip', () => {
-  const hits = [
+  const hits: RayHit[] = [
     {
       dist: 0.85,
       side: 0 as const,
@@ -2878,4 +2440,4 @@ check('normal battles use reduced food chance while elite and boss guarantee foo
   }
 });
 
-console.log(`\n${passed} checks passed${skipped ? ` · ${skipped} deferred grid-duel checks` : ''}`);
+console.log(`\n${passed} checks passed`);

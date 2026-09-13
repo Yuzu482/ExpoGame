@@ -29,11 +29,11 @@ export function cardDisplayName(id: string): string {
 export function cardKindLabel(kind: CardDef['kind']): string {
   switch (kind) {
     case 'monster':
-      return '怪兽';
+      return "Monster";
     case 'spell':
-      return '魔法';
+      return "Spell";
     case 'field':
-      return '场地';
+      return "Field";
   }
 }
 

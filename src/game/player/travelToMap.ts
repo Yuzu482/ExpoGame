@@ -61,7 +61,7 @@ export function travelToMap(
     ok: true,
     fromMapId,
     toMapId,
-    status: result.status,
+    status: { ...result.status, runStats: status.runStats },
   };
 }
 

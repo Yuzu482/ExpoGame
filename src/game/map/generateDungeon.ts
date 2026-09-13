@@ -936,7 +936,7 @@ export function generateDungeonMap(
   const id = `dungeon_${seed >>> 0}_f${floor}`;
   return {
     id,
-    name: `澶栧煙鍦扮墷 路 ${floor}F`,
+    name: `Outlands · ${floor}F`,
     width,
     height,
     blocks,

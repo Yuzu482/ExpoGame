@@ -1,4 +1,7 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeModalFrame } from './SafeModalFrame';
+import { RunSummary } from './RunSummary';
+import type { InMapStatus } from '../game/player/status/inMapStatus';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { GameOverState } from '../game/run/gameOver';
@@ -6,19 +9,21 @@ import { colors } from '../theme/colors';
 import { eventSurface, eventSurfaceBorder } from '../theme/eventSurface';
 
 type Props = {
+  status?: InMapStatus;
   visible: boolean;
   gameOver: GameOverState;
   onAcknowledge: () => void;
 };
 
 const REASON_COPY: Record<GameOverState['reason'], string> = {
-  lp_zero: '生命值归零，旅程在此终结。',
+  lp_zero: "You ran out of HP.",
 };
 
 /** Run failed — acknowledge clears the slot and returns to the title. */
 export function GameOverPanel({
   visible,
   gameOver,
+  status,
   onAcknowledge,
 }: Props) {
   const insets = useSafeAreaInsets();
@@ -26,14 +31,15 @@ export function GameOverPanel({
     gameOver.source === 'boss'
       ? 'Boss'
       : gameOver.source === 'elite'
-        ? '精英战'
+        ? "Elite battle"
         : gameOver.source === 'battle'
-          ? '战斗'
+          ? "Battle"
           : null;
 
   return (
     <Modal visible={visible} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right']}>
-      <View
+      <SafeModalFrame
+        scroll={false}
         style={[
           styles.backdrop,
           {
@@ -43,7 +49,8 @@ export function GameOverPanel({
         ]}
       >
         <View style={styles.sheet}>
-          <Text style={styles.kicker}>旅程失败</Text>
+          <ScrollView style={{ flex: 1, minHeight: 0 }}>
+          <Text style={styles.kicker}>Run ended</Text>
           <Text style={styles.title}>Game Over</Text>
           <Text style={styles.body}>{REASON_COPY[gameOver.reason]}</Text>
           {sourceLabel || gameOver.enemyName ? (
@@ -51,7 +58,9 @@ export function GameOverPanel({
               {[sourceLabel, gameOver.enemyName].filter(Boolean).join(' · ')}
             </Text>
           ) : null}
+          {status ? <RunSummary status={status} /> : null}
 
+          </ScrollView>
           <Pressable
             style={({ pressed }) => [
               styles.confirm,
@@ -61,10 +70,10 @@ export function GameOverPanel({
             accessibilityRole="button"
             accessibilityLabel="Acknowledge game over"
           >
-            <Text style={styles.confirmText}>返回主菜单</Text>
+            <Text style={styles.confirmText}>Main menu</Text>
           </Pressable>
         </View>
-      </View>
+      </SafeModalFrame>
     </Modal>
   );
 }
@@ -77,6 +86,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   sheet: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     backgroundColor: eventSurface.panel,
     ...eventSurfaceBorder,
     borderColor: 'rgba(232,160,160,0.34)',
@@ -109,7 +122,7 @@ const styles = StyleSheet.create({
     fontFamily: 'monospace',
   },
   confirm: {
-    marginTop: 24,
+    marginTop: 12,
     backgroundColor: 'rgba(232,160,160,0.18)',
     borderWidth: 1,
     borderColor: eventSurface.danger,

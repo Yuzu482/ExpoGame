@@ -412,6 +412,8 @@ function bindThemeLook(state: FpGlState) {
   gl.uniform1f(u.uCanopy, look.canopy);
   gl.uniform1f(u.uNodeFromFloor, look.nodeFromFloor ?? 0);
   gl.uniform1f(u.uWallVar, look.wallVar ?? DEFAULT_THEME_LOOK.wallVar ?? 0.55);
+  gl.uniform1f(u.uWallSaturation, look.wallSaturation ?? 1);
+  gl.uniform1f(u.uWallContrast, look.wallContrast ?? 1);
   gl.uniform1f(u.uProceduralWalls, state.proceduralSurfaces ? 1 : 0);
   gl.uniform1f(u.uProceduralFloor, state.proceduralSurfaces ? 1 : 0);
 }

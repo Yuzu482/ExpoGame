@@ -98,10 +98,9 @@ export function DraggableBattleCard({
     () =>
       Gesture.Pan()
         .enabled(enabled)
-        // Selection is armed by the first tap on the card. Once armed, the
-        // next touch can begin dragging immediately instead of waiting for a
-        // fixed long-press timeout.
-        .activateAfterLongPress(0)
+        // A tap still deselects the card; small finger jitter must not become a drop.
+        .minDistance(12)
+        .maxPointers(1)
         .onStart((event) => {
           'worklet';
           completed.value = false;
@@ -179,9 +178,10 @@ export function DraggableBattleCard({
 
   return (
     <GestureDetector gesture={gesture}>
-      <View style={[styles.host, priority && styles.hostPriority]}>
+      <View pointerEvents="box-none" style={[styles.host, priority && styles.hostPriority]}>
         <Animated.View
           ref={cardRef}
+          pointerEvents="box-none"
           style={[styles.card, animatedStyle]}
         >
           {children}

@@ -1,3 +1,6 @@
+import { GameIcon, IconStat } from './GameIcon';
+import { useSafeLayout } from '../platform/safeLayout';
+import { SafeModalFrame } from './SafeModalFrame';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -10,7 +13,9 @@ type Props = {
   visible: boolean;
   backpack: string[];
   health: number;
+  maxHealth: number;
   stamina: number;
+  maxStamina: number;
   onUse: (itemId: string) => void;
   onClose: () => void;
   notice?: string | null;
@@ -34,20 +39,22 @@ export function BackpackButton({ itemCount, onPress, top = 12, right = 12 }: { i
   );
 }
 
-export function InventoryPanel({ visible, backpack, health, stamina, onUse, onClose, notice, canUseItem, unavailableLabel = '当前不可用' }: Props) {
+export function InventoryPanel({ visible, backpack, health, maxHealth, stamina, maxStamina, onUse, onClose, notice, canUseItem, unavailableLabel = "Unavailable" }: Props) {
+  const safe = useSafeLayout();
+  const short = safe.height < 400;
   const stacks = useMemo(() => stackBackpack(backpack), [backpack]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = stacks.find((item) => item.id === selectedId) ?? stacks[0];
   const selectedCanBeUsed = selected ? canUseItem?.(selected.id) ?? true : false;
   return <Modal visible={visible} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={onClose}>
-    <View style={styles.backdrop}><View style={styles.sheet}>
-      <Image source={require('../assets/textures/Rock057.png')} style={StyleSheet.absoluteFillObject} resizeMode="cover" /><LinearGradient colors={['rgba(20,16,11,0.88)', 'rgba(10,8,6,0.96)']} style={StyleSheet.absoluteFillObject} />
+    <SafeModalFrame scroll={false} style={styles.backdrop}><View style={[styles.sheet, { height: Math.min(safe.height, 520) }, short && { padding: 12 }]}>
+      <Image source={require('../assets/textures/Rock057.png')} style={StyleSheet.absoluteFill} resizeMode="cover" /><LinearGradient colors={['rgba(20,16,11,0.88)', 'rgba(10,8,6,0.96)']} style={StyleSheet.absoluteFill} />
       <View style={styles.cornerTop} /><View style={styles.cornerBottom} />
-      <View style={styles.header}><View><Text style={styles.kicker}>FIELD PACK</Text><Text style={styles.title}>背包</Text></View><View style={styles.vitals}><Text style={styles.vital}>HP <Text style={styles.vitalValue}>{health}/100</Text></Text><Text style={styles.vital}>体力 <Text style={styles.vitalValue}>{stamina}/100</Text></Text></View></View>
+      <View style={styles.header}><View><GameIcon name="bag" size={20} /><Text style={styles.title}>Bag</Text></View><View style={styles.vitals}><IconStat icon="health" label="HP" value={`${health}/${maxHealth}`} /><IconStat icon="stamina" label="Stamina" value={`${stamina}/${maxStamina}`} /></View></View>
       <View style={styles.rule} />
-      <View style={styles.columns}><View style={styles.listCol}><View style={styles.listHeader}><Text style={styles.section}>物品</Text><Text style={styles.count}>{stacks.length} 类 · {backpack.length} 件</Text></View><ScrollView style={styles.list} contentContainerStyle={styles.grid}>{stacks.length === 0 ? <Text style={styles.empty}>背包为空</Text> : stacks.map((item, index) => <Pressable key={item.id} style={[styles.itemCard, item.id === selected?.id && styles.itemSelected]} onPress={() => setSelectedId(item.id)} accessibilityRole="button" accessibilityLabel={`Inspect ${item.def.name}`} accessibilityHint="Selects this item and shows its details" accessibilityState={{ selected: item.id === selected?.id }}><Text style={styles.index}>{String(index + 1).padStart(2, '0')}</Text><Text style={styles.itemName} numberOfLines={2}>{item.def.name}</Text><Text style={styles.qty}>×{item.qty}</Text></Pressable>)}</ScrollView></View><View style={styles.detail}><Text style={styles.kicker}>ITEM DETAIL</Text>{selected ? <><Text style={styles.detailName}>{selected.def.name}</Text><Text style={styles.detailMeta}>{selected.id} · 持有 {selected.qty}</Text><Text style={styles.description}>{selected.def.description}</Text><Pressable disabled={!selectedCanBeUsed} style={({ pressed }) => [styles.use, !selectedCanBeUsed && styles.useDisabled, pressed && selectedCanBeUsed && styles.pressed]} onPress={() => onUse(selected.id)} accessibilityRole="button" accessibilityState={{ disabled: !selectedCanBeUsed }} accessibilityLabel={`Use ${selected.def.name}`} accessibilityHint={selectedCanBeUsed ? 'Uses the selected item' : unavailableLabel}><Text style={[styles.useText, !selectedCanBeUsed && styles.useTextDisabled]}>{selectedCanBeUsed ? '使用物品' : unavailableLabel}</Text></Pressable></> : <Text style={styles.empty}>选择物品查看详情</Text>}</View></View>
-      {notice ? <Text style={styles.notice}>{notice}</Text> : null}<Pressable style={({ pressed }) => [styles.close, pressed && styles.pressed]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close bag" accessibilityHint="Closes the inventory" accessibilityState={{ disabled: false }}><Text style={styles.closeText}>关闭</Text></Pressable>
-    </View></View>
+      <View style={styles.columns}><View style={styles.listCol}><View style={styles.listHeader}><Text style={styles.section}>Items</Text><Text style={styles.count}>{stacks.length}  types · {backpack.length}  items</Text></View><ScrollView style={styles.list} contentContainerStyle={styles.grid}>{stacks.length === 0 ? <Text style={styles.empty}>Your bag is empty.</Text> : stacks.map((item, index) => <Pressable key={item.id} style={[styles.itemCard, item.id === selected?.id && styles.itemSelected]} onPress={() => setSelectedId(item.id)} accessibilityRole="button" accessibilityLabel={`Inspect ${item.def.name}`} accessibilityHint="Selects this item and shows its details" accessibilityState={{ selected: item.id === selected?.id }}><Text style={styles.index}>{String(index + 1).padStart(2, '0')}</Text><Text style={styles.itemName} numberOfLines={2}>{item.def.name}</Text><Text style={styles.qty}>×{item.qty}</Text></Pressable>)}</ScrollView></View><ScrollView style={styles.detail} contentContainerStyle={{ paddingBottom: 8 }}>{selected ? <><Text style={styles.detailName}>{selected.def.name}</Text><Text style={styles.detailMeta}>Owned {selected.qty}</Text><Text style={styles.description}>{selected.def.description}</Text><Pressable disabled={!selectedCanBeUsed} style={({ pressed }) => [styles.use, !selectedCanBeUsed && styles.useDisabled, pressed && selectedCanBeUsed && styles.pressed]} onPress={() => onUse(selected.id)} accessibilityRole="button" accessibilityState={{ disabled: !selectedCanBeUsed }} accessibilityLabel={`Use ${selected.def.name}`} accessibilityHint={selectedCanBeUsed ? 'Uses the selected item' : unavailableLabel}><Text style={[styles.useText, !selectedCanBeUsed && styles.useTextDisabled]}>{selectedCanBeUsed ? "Use" : unavailableLabel}</Text></Pressable></> : <Text style={styles.empty}>Select an item.</Text>}</ScrollView></View>
+      {notice ? <Text style={styles.notice}>{notice}</Text> : null}<Pressable style={({ pressed }) => [styles.close, pressed && styles.pressed]} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close bag" accessibilityHint="Closes the inventory" accessibilityState={{ disabled: false }}><GameIcon name="close" /></Pressable>
+    </View></SafeModalFrame>
   </Modal>;
 }
 
@@ -96,7 +103,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   backdrop: { flex: 1, backgroundColor: eventSurface.backdrop, justifyContent: 'center', paddingHorizontal: 26 },
-  sheet: { position: 'relative', overflow: 'hidden', backgroundColor: eventSurface.panel, borderWidth: 1, borderColor: eventSurface.hairline, padding: 20, minHeight: 300, shadowColor: '#000', shadowOpacity: 0.55, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
+  sheet: { position: 'relative', overflow: 'hidden', backgroundColor: eventSurface.panel, borderWidth: 1, borderColor: eventSurface.hairline, padding: 20, minHeight: 0, shadowColor: '#000', shadowOpacity: 0.55, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   kicker: { color: eventSurface.runeDim, fontFamily: 'monospace', fontSize: 10, letterSpacing: 2, marginBottom: 6 },
   title: { color: eventSurface.ink, fontSize: 27, fontWeight: '700' },
@@ -104,13 +111,13 @@ const styles = StyleSheet.create({
   vital: { color: eventSurface.runeDim, fontFamily: 'monospace', fontSize: 11 },
   vitalValue: { color: eventSurface.ink },
   rule: { height: 1, backgroundColor: eventSurface.hairline, marginVertical: 14 },
-  columns: { flexDirection: 'row', flex: 1, gap: 18 },
-  listCol: { flex: 1.4, borderRightWidth: 1, borderRightColor: eventSurface.hairline, paddingRight: 18 },
-  detail: { flex: 1, paddingTop: 2, justifyContent: 'center' },
+  columns: { flexDirection: 'row', flex: 1, minHeight: 0, gap: 18 },
+  listCol: { flex: 1.4, minHeight: 0, borderRightWidth: 1, borderRightColor: eventSurface.hairline, paddingRight: 18 },
+  detail: { flex: 1, minWidth: 0, paddingTop: 2 },
   listHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   section: { color: eventSurface.ink, fontSize: 15, fontWeight: '700' },
   count: { color: eventSurface.inkMuted, fontFamily: 'monospace', fontSize: 11 },
-  list: { maxHeight: 160, marginTop: 10 },
+  list: { flex: 1, minHeight: 0, marginTop: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   itemCard: { width: 96, minWidth: 44, minHeight: 66, backgroundColor: 'rgba(8,7,5,0.5)', borderWidth: 1, borderColor: eventSurface.hairline, padding: 8 },
   itemSelected: { borderColor: eventSurface.rune, backgroundColor: 'rgba(212,178,120,0.12)' },

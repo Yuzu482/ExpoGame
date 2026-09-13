@@ -1,8 +1,14 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { CardFace } from './CardFace';
+import { cardVisual, cardWidthForHeight } from '../theme/cards';
+import { eventSurface } from '../theme/eventSurface';
+import { useSafeLayout } from '../platform/safeLayout';
+import { SafeModalFrame } from './SafeModalFrame';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { CardDraftOffer } from '../game/cards/cardDraft';
-import { cardKindLabel, getCard } from '../game/cards/registry';
+import { getCard } from '../game/cards/registry';
+import { describeBeastEffects } from '../game/memento/defs';
 import { colors } from '../theme/colors';
 
 type Props = {
@@ -14,6 +20,8 @@ type Props = {
   onConfirm: () => void;
   onSkip: () => void;
   notice?: string | null;
+  deckSlots?: number;
+  finale?: boolean;
 };
 
 /** Post-battle: pick up to pickLimit cards (or skip). */
@@ -25,14 +33,19 @@ export function CardDraftPanel({
   onConfirm,
   onSkip,
   notice,
+  deckSlots = 0,
+  finale = false,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const safe = useSafeLayout();
+  const faceHeight = safe.height < 380 ? 112 : cardVisual.height;
   const selected = selectedIndexes.length;
   const canConfirm = selected > 0 && selected <= draft.pickLimit;
 
   return (
     <Modal visible={visible} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={onSkip}>
-      <View
+      <SafeModalFrame
+        scroll={false}
         style={[
           styles.backdrop,
           {
@@ -42,13 +55,14 @@ export function CardDraftPanel({
         ]}
       >
         <View style={styles.sheet}>
-          <Text style={styles.title}>战利品 · 选卡</Text>
+          <ScrollView style={{ flex: 1, minHeight: 0 }}>
+          <Text style={styles.title}>Choose cards</Text>
           <Text style={styles.subtitle}>
-            {draft.source === 'boss' ? 'Boss' : '战斗'}胜利 · 可选{' '}
-            {draft.pickLimit} 张（已选 {selected}）
+            {draft.source === 'boss' ? 'Boss' : "Battle"} won · Pick {' '}
+            {draft.pickLimit}  (selected {selected})
           </Text>
           <Text style={styles.hint}>
-            点选加入收藏与牌组；也可跳过。日后特殊道具可提高可选张数。
+            {finale ? "These cards count toward this run only. You may skip this reward." : `Deck slots: ${deckSlots}. Extra cards go to your collection. Edit your deck before battle.`}
           </Text>
 
           <View style={styles.grid}>
@@ -61,10 +75,7 @@ export function CardDraftPanel({
                 <Pressable
                   key={`draft-${i}-${id}`}
                   style={({ pressed }) => [
-                    styles.card,
-                    card?.kind === 'spell' && styles.cardSpell,
-                    card?.kind === 'field' && styles.cardField,
-                    isOn && styles.cardSelected,
+                    { width: cardWidthForHeight(faceHeight) },
                     atCap && styles.cardDisabled,
                     pressed && !atCap && styles.pressed,
                   ]}
@@ -72,31 +83,19 @@ export function CardDraftPanel({
                   onPress={() => onToggleIndex(i)}
                   accessibilityRole="button"
                   accessibilityLabel={card?.name ?? id}
-                  accessibilityHint="点按选择或取消选择卡牌"
+                  accessibilityHint="Tap to select or deselect a card"
                   accessibilityState={{ disabled: atCap, selected: isOn }}
                 >
-                  <Text style={styles.kind}>
-                    {card ? cardKindLabel(card.kind) : '?'}
-                  </Text>
-                  <Text style={styles.name} numberOfLines={2}>
-                    {card?.name ?? id}
-                  </Text>
-                  <Text style={styles.meta} numberOfLines={3}>
-                    {card?.kind === 'monster'
-                      ? `ATK ${card.atk} / DEF ${card.def}`
-                      : card?.kind === 'spell' || card?.kind === 'field'
-                        ? card.text
-                        : id}
-                  </Text>
-                  {isOn ? (
-                    <Text style={styles.badge}>已选</Text>
-                  ) : null}
+                  <CardFace id={id} height={faceHeight} selected={isOn} />
+                  <Text style={styles.badge}>{isOn ? (selectedIndexes.indexOf(i) < deckSlots ? "✓ Deck" : "✓ Collection") : ' '}</Text>
                 </Pressable>
               );
             })}
           </View>
 
+          {selectedIndexes.length > 0 ? <Text style={styles.hint}>{selectedIndexes.map(i => { const card = getCard(draft.choices[i]); return !card ? null : `${card.name}: ${card.kind === 'monster' ? describeBeastEffects(card).join(' · ') : card.text}`; }).filter(Boolean).join(' · ')}</Text> : null}
           {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+          </ScrollView>
 
           <View style={styles.actions}>
             <Pressable
@@ -107,7 +106,7 @@ export function CardDraftPanel({
               ]}
               onPress={onSkip}
             >
-              <Text style={styles.ghostText}>跳过</Text>
+              <Text style={styles.ghostText}>Skip</Text>
             </Pressable>
             <Pressable
               style={({ pressed }) => [
@@ -120,12 +119,12 @@ export function CardDraftPanel({
               onPress={onConfirm}
             >
               <Text style={styles.confirmText}>
-                确认加入{selected > 0 ? `（${selected}）` : ''}
+                Take cards{selected > 0 ? ` (${selected})` : ''}
               </Text>
             </Pressable>
           </View>
         </View>
-      </View>
+      </SafeModalFrame>
     </Modal>
   );
 }
@@ -138,16 +137,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   sheet: {
-    backgroundColor: '#141418',
+    flex: 1,
+    alignSelf: 'center',
+    width: '100%', maxWidth: 720,
+    backgroundColor: eventSurface.panel,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: 'rgba(245,245,245,0.14)',
-    padding: 16,
-    maxHeight: '92%',
+    padding: 12,
+
   },
   title: {
     color: colors.ink,
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '700',
   },
   subtitle: {
@@ -160,7 +162,7 @@ const styles = StyleSheet.create({
     color: colors.inkMuted,
     fontSize: 12,
     marginTop: 6,
-    marginBottom: 14,
+    marginBottom: 6,
     lineHeight: 17,
   },
   grid: {
@@ -169,50 +171,11 @@ const styles = StyleSheet.create({
     gap: 10,
     justifyContent: 'center',
   },
-  card: {
-    width: '30%',
-    minWidth: 96,
-    maxWidth: 140,
-    flexGrow: 1,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(245,245,245,0.22)',
-    backgroundColor: 'rgba(0,0,0,0.35)',
-    padding: 10,
-    minHeight: 120,
-  },
-  cardSpell: {
-    borderColor: 'rgba(155,107,184,0.7)',
-  },
-  cardField: {
-    borderColor: 'rgba(212,160,23,0.7)',
-  },
-  cardSelected: {
-    borderColor: '#e8d5a3',
-    backgroundColor: 'rgba(232,213,163,0.12)',
-  },
   cardDisabled: {
     opacity: 0.45,
   },
-  kind: {
-    color: '#a8c4e8',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  name: {
-    color: colors.ink,
-    fontSize: 13,
-    fontWeight: '700',
-    marginTop: 4,
-  },
-  meta: {
-    color: colors.inkMuted,
-    fontSize: 11,
-    marginTop: 6,
-    lineHeight: 15,
-  },
   badge: {
-    marginTop: 8,
+    height: 18, lineHeight: 18, textAlign: 'center',
     color: '#e8d5a3',
     fontSize: 11,
     fontWeight: '700',
@@ -225,12 +188,13 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 16,
+    marginTop: 8,
   },
   btn: {
     flex: 1,
     borderRadius: 10,
-    paddingVertical: 12,
+    minHeight: 44,
+    paddingVertical: 10,
     alignItems: 'center',
   },
   ghost: {

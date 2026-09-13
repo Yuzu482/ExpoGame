@@ -1,4 +1,5 @@
 import type { BlockType } from '../game/map/mapRule';
+import { parseRunStats } from '../game/run/runFeedback';
 import { BLOCK_RULES } from '../game/map/mapRule';
 import { hasMap, getMap } from '../game/map/mapRegistry';
 import { prepareRunDungeon } from '../game/map/generateDungeon';
@@ -359,6 +360,7 @@ export function parseRunSave(raw: unknown): ParseSaveResult {
     backpack: [...s.backpack],
     mementos: [...s.mementos],
     battleDeck: [...s.battleDeck],
+    runStats: parseRunStats(s.runStats),
     duelRules: parseDuelRules(s.duelRules),
     seed: typeof s.seed === 'number' ? s.seed : runPath?.seed,
     stepsSinceBattle:

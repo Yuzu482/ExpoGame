@@ -15,7 +15,7 @@ const FLOOR = require('../../../assets/textures/Asphalt027C.png');
 
 export const STONE_RUINS: ExploreTheme = {
   id: 'stone-ruins',
-  label: '石墟 · 统一',
+  label: "Stone Ruins",
   clearColor: [0.18, 0.17, 0.16, 1],
   textures: {
     // Distinct materials are blended by the shader with soft spatial masks.
@@ -29,15 +29,19 @@ export const STONE_RUINS: ExploreTheme = {
   },
   look: {
     skyZenith: [0.14, 0.16, 0.2],
-    skyHorizon: [0.48, 0.44, 0.38],
-    fog: [0.38, 0.36, 0.34],
-    grade: [1.02, 0.99, 0.94],
-    wallUv: 1.0,
+    skyHorizon: [0.34, 0.39, 0.43],
+    fog: [0.29, 0.34, 0.38],
+    grade: [1.0, 1.0, 1.0],
+    wallUv: 1.25,
     floorUv: 0.45,
     canopy: 0,
     nodeFromFloor: 1,
-    propMute: 0.28,
-    wallVar: 0.7,
+    propMute: 0.12,
+    wallVar: 0.22,
+    // Rock057 already contains bright green lichen. Keep its stone detail,
+    // but reserve strong colour for hazards and points of interest.
+    wallSaturation: 0.16,
+    wallContrast: 0.68,
   },
   minimap: {
     wall: '#5a5248',

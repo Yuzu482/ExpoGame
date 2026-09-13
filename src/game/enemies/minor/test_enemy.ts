@@ -12,7 +12,7 @@ export type ThinEnemy = {
 /** Soft starter — gel armor and light hits. */
 export const TEST_SLIME: ThinEnemy = {
   id: 'test_slime',
-  name: '凝胶史莱姆',
+  name: "Slime",
   atk: 8,
   def: 3,
   hp: 24,
@@ -21,7 +21,7 @@ export const TEST_SLIME: ThinEnemy = {
 /** Fast glass cannon — more damage, less HP. */
 export const CAVE_BAT: ThinEnemy = {
   id: 'cave_bat',
-  name: '岩穴蝠',
+  name: "Cave Bat",
   atk: 11,
   def: 1,
   hp: 18,
@@ -30,7 +30,7 @@ export const CAVE_BAT: ThinEnemy = {
 /** Chip + armor — favors attack_defend. */
 export const EMBER_MITE: ThinEnemy = {
   id: 'ember_mite',
-  name: '余烬螨',
+  name: "Ember Mite",
   atk: 7,
   def: 5,
   hp: 22,
@@ -39,7 +39,7 @@ export const EMBER_MITE: ThinEnemy = {
 /** Slow bruiser — defend / heavy swing. */
 export const RUIN_GNOLL: ThinEnemy = {
   id: 'ruin_gnoll',
-  name: '废墟豺狼人',
+  name: "Ruin Gnoll",
   atk: 10,
   def: 7,
   hp: 28,
@@ -48,7 +48,7 @@ export const RUIN_GNOLL: ThinEnemy = {
 /** Mid-tier foe for elite tiles. */
 export const TEST_ELITE: ThinEnemy = {
   id: 'test_elite',
-  name: '石卫队长',
+  name: "Stone Captain",
   atk: 13,
   def: 6,
   hp: 36,
@@ -56,7 +56,7 @@ export const TEST_ELITE: ThinEnemy = {
 
 export const TEST_BOSS: ThinEnemy = {
   id: 'test_boss',
-  name: '外域守卫',
+  name: "Outland Guardian",
   atk: 18,
   def: 10,
   hp: 50,

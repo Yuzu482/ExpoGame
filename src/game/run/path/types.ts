@@ -33,12 +33,12 @@ export type RunPath = {
 };
 
 export const PATH_NODE_LABEL: Record<PathNodeKind, string> = {
-  start: '起点',
-  battle: '战斗',
-  elite: '精英',
-  event: '事件',
-  shop: '商店',
-  chest: '宝箱',
-  rest: '休整',
+  start: "Start",
+  battle: "Battle",
+  elite: "Elite",
+  event: "Event",
+  shop: "Shop",
+  chest: "Chest",
+  rest: "Rest",
   boss: 'Boss',
 };

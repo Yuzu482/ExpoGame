@@ -51,14 +51,14 @@ const NODE_COLOR: Record<MapNodeType, string> = {
 };
 
 const NODE_LABEL_CN: Record<MapNodeType, string> = {
-  entrance: '入口',
-  exit: '出口',
-  elite: '精英',
-  boss: '首领',
-  shop: '商店',
-  event: '事件',
-  chest: '宝藏',
-  battle: '战斗',
+  entrance: "Entrance",
+  exit: "Exit",
+  elite: "Elite",
+  boss: "Boss",
+  shop: "Shop",
+  event: "Event",
+  chest: "Treasure",
+  battle: "Battle",
 };
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -403,13 +403,13 @@ export function TacticalMapOverlay({
   }, [map, playerPos.x, playerPos.y, tier, cellSize, revealedCells, nodeByCell]);
 
   const densityLabel =
-    tier === 0 ? '低（概览）' : tier === 1 ? '中（关键节点）' : '高（全部信息）';
+    tier === 0 ? "Overview" : tier === 1 ? "Key locations" : "All details";
   const densityHint =
     tier === 0
-      ? '缩小视图：仅显示地形与关键节点图标，聚焦整体轮廓。'
+      ? "Terrain and key locations."
       : tier === 1
-        ? '中等缩放：显示精英 / 首领 / 商店 / 出入口等关键节点。'
-        : '放大视图：显示全部节点图标、坐标与图例。';
+        ? "Elites, bosses, shops and exits."
+        : "All locations and coordinates.";
   const densityTint =
     tier === 0
       ? 'rgba(245,245,245,0.05)'
@@ -487,7 +487,7 @@ export function TacticalMapOverlay({
             ]}
           >
             <View style={styles.densityDot} />
-            <Text style={styles.densityText}>信息密度：{densityLabel}</Text>
+            <Text style={styles.densityText}>Detail: {densityLabel}</Text>
           </View>
         </View>
 
@@ -540,7 +540,7 @@ export function TacticalMapOverlay({
                     </View>
                   ))}
                 </View>
-                <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
+                <View style={StyleSheet.absoluteFill} pointerEvents="none">
                   {labels.map((l) => (
                     <Text
                       key={l.key}
@@ -567,8 +567,7 @@ export function TacticalMapOverlay({
           <Text style={styles.footerHint}>{densityHint}</Text>
           {tier === 2 ? (
             <Text style={styles.legend}>
-              E入口 · X出口 · L精英 · O首领 · S商店 · V事件 · C宝箱 · B战斗
-            </Text>
+              E Entrance · X Exit · L Elite · O Boss · S Shop · V Event · C Chest · B Battle</Text>
           ) : null}
         </View>
       </View>
@@ -578,13 +577,13 @@ export function TacticalMapOverlay({
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(3,8,12,0.82)',
   },
   panel: {

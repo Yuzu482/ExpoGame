@@ -58,7 +58,7 @@ export type IntentVisual = {
 /** Soft starter — single hits, soft armor, small buffs. */
 export const SLIME_PATTERN: EnemyPattern = {
   id: 'test_slime',
-  name: '凝胶史莱姆',
+  name: "Slime",
   atk: 8,
   def: 3,
   hp: 24,
@@ -77,7 +77,7 @@ export const SLIME_PATTERN: EnemyPattern = {
 /** Glass cannon — high chip, little armor. */
 export const BAT_PATTERN: EnemyPattern = {
   id: 'cave_bat',
-  name: '岩穴蝠',
+  name: "Cave Bat",
   atk: 11,
   def: 1,
   hp: 18,
@@ -96,7 +96,7 @@ export const BAT_PATTERN: EnemyPattern = {
 /** Ember mite — chip through armor while self-buffing. */
 export const MITE_PATTERN: EnemyPattern = {
   id: 'ember_mite',
-  name: '余烬螨',
+  name: "Ember Mite",
   atk: 7,
   def: 5,
   hp: 22,
@@ -115,7 +115,7 @@ export const MITE_PATTERN: EnemyPattern = {
 /** Ruin gnoll — slow pressure, heavy swings. */
 export const GNOLL_PATTERN: EnemyPattern = {
   id: 'ruin_gnoll',
-  name: '废墟豺狼人',
+  name: "Ruin Gnoll",
   atk: 10,
   def: 7,
   hp: 28,
@@ -136,7 +136,7 @@ export const GNOLL_PATTERN: EnemyPattern = {
  */
 export const ELITE_PATTERN: EnemyPattern = {
   id: 'test_elite',
-  name: '石卫队长',
+  name: "Stone Captain",
   atk: 13,
   def: 6,
   hp: 36,
@@ -167,7 +167,7 @@ export const ELITE_PATTERN: EnemyPattern = {
  */
 export const BOSS_PATTERN: EnemyPattern = {
   id: 'test_boss',
-  name: '外域守卫',
+  name: "Outland Guardian",
   atk: 18,
   def: 10,
   hp: 50,
@@ -211,38 +211,38 @@ export function patternByEnemyId(id: string): EnemyPattern {
 export function formatIntent(intent: EnemyIntent, atkBonus = 0): string {
   switch (intent.kind) {
     case 'attack':
-      return `攻击 ${intent.damage + atkBonus}`;
+      return `Attack ${intent.damage + atkBonus}`;
     case 'defend':
-      return `防御 ${intent.block}`;
+      return `Block ${intent.block}`;
     case 'buff':
-      return `强化 ATK+${intent.atk}`;
+      return `Buff ATK +${intent.atk}`;
     case 'attack_defend':
-      return `攻击 ${intent.damage + atkBonus} · 防御 ${intent.block}`;
+      return `Attack ${intent.damage + atkBonus} · Block ${intent.block}`;
     case 'multi_attack':
-      return `连击 ×${intent.hits}（每段 ${intent.damage + atkBonus}）`;
+      return `Multi-hit ×${intent.hits} (each ${intent.damage + atkBonus})`;
     case 'drain':
-      return `吸血 伤${intent.damage + atkBonus} / 疗${intent.heal}`;
+      return `Drain ${intent.damage + atkBonus} / Heal ${intent.heal}`;
     case 'charge':
-      return `蓄力 → ${intent.damage + atkBonus}`;
+      return `Charge → ${intent.damage + atkBonus}`;
   }
 }
 
 export function intentVerb(intent: EnemyIntent): string {
   switch (intent.kind) {
     case 'attack':
-      return '攻击';
+      return "Attack";
     case 'defend':
-      return '防御';
+      return "Block";
     case 'buff':
-      return '强化';
+      return "Buff";
     case 'attack_defend':
-      return '攻防';
+      return "Attack & block";
     case 'multi_attack':
-      return '连击';
+      return "Multi-hit";
     case 'drain':
-      return '吸血';
+      return "Drain";
     case 'charge':
-      return '蓄力';
+      return "Charge";
   }
 }
 
@@ -256,25 +256,25 @@ export function intentVisual(
       return {
         glyph: 'ATK',
         color: '#c97878',
-        tip: `即将对你造成 ${intent.damage + atkBonus} 点伤害 — 翻开盖放获格挡，或用药回血`,
+        tip: `Incoming: ${intent.damage + atkBonus} damage. Flip a set monster for block, or heal.`,
       };
     case 'defend':
       return {
         glyph: 'DEF',
         color: '#7a9ec9',
-        tip: `即将获得 ${intent.block} 格挡 — 本回合尽量打出爆发`,
+        tip: `Gains ${intent.block} block. Attack before it guards.`,
       };
     case 'buff':
       return {
         glyph: 'BUFF',
         color: '#c9a87a',
-        tip: `即将强化攻击 +${intent.atk} — 尽快击破或准备更高格挡`,
+        tip: `Gains +${intent.atk} ATK. Prepare more block.`,
       };
     case 'attack_defend':
       return {
         glyph: 'A+D',
         color: '#b87a9e',
-        tip: `攻击 ${intent.damage + atkBonus} 且获得 ${intent.block} 格挡 — 优先减伤并输出`,
+        tip: `Attack ${intent.damage + atkBonus} damage and gains ${intent.block} block.`,
       };
     case 'multi_attack': {
       const per = intent.damage + atkBonus;
@@ -282,20 +282,20 @@ export function intentVisual(
       return {
         glyph: `×${intent.hits}`,
         color: '#e07070',
-        tip: `连击 ${intent.hits} 段×${per}（合计最多 ${total}）— 格挡按段消耗，尽量叠高挡`,
+        tip: `Hits ${intent.hits} × ${per} (up to ${total}). Block is consumed by each hit.`,
       };
     }
     case 'drain':
       return {
         glyph: 'DRN',
         color: '#9b6bb8',
-        tip: `造成 ${intent.damage + atkBonus} 伤害并为自己回复 ${intent.heal} — 优先打断或一波打穿`,
+        tip: `Deals ${intent.damage + atkBonus} damage and heals ${intent.heal} HP.`,
       };
     case 'charge':
       return {
         glyph: 'CHG',
         color: '#d4a017',
-        tip: `蓄力中：下回合将打出 ${intent.damage + atkBonus} 重击 — 本回合尽量输出，下回合准备格挡/回血`,
+        tip: `Charging: ${intent.damage + atkBonus} damage next turn. Prepare block or healing.`,
       };
   }
 }

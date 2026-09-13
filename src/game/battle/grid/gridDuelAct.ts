@@ -48,7 +48,7 @@ function useBattleItem(
     return { ok: false, status, reason: 'not_in_battle' };
   }
   const battle = status.phase.battle;
-  if (battle.phase !== 'main' || battle.pendingChain) {
+  if (battle.phase !== 'main' || battle.pendingChain || battle.pendingEffect) {
     return { ok: false, status, reason: 'wrong_phase' };
   }
   if ((battle.itemsUsedThisTurn ?? 0) >= 1) {
@@ -94,7 +94,7 @@ function useBattleItem(
   };
   next = pushBattleLog(
     next,
-    `使用 ${def.name} → LP +${gained}（${nextLp}/${battle.playerLpMax}）`,
+    `Use ${def.name} → LP +${gained} (${nextLp}/${battle.playerLpMax})`,
   );
 
   return { ok: true, ended: false, status: next };
@@ -153,6 +153,7 @@ export function gridDuelAct(
         kind: 'resolving',
         event: status.phase.event,
         settlement,
+        fatiguePreviousPursuits: status.phase.event === 'fatigue_battle' ? result.session.pursuitCount : undefined,
       },
     },
   };

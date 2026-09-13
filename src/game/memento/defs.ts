@@ -4,6 +4,11 @@ import { collectStatMods, listEffects } from './effects';
 
 export type MemoryBeastId = string;
 
+export type MonsterResourceSkill = { kind: 'draw' | 'summon' | 'mana'; amount: number };
+export function resourceSkillText(skill: MonsterResourceSkill): string {
+  return skill.kind === 'draw' ? `Draw ${skill.amount} cards` : skill.kind === 'summon' ? `Deployments this turn +${skill.amount}` : `Restore ${skill.amount} Mana`;
+}
+
 export type MemoryBeastDef = {
   id: MemoryBeastId;
   name: string;
@@ -13,6 +18,8 @@ export type MemoryBeastDef = {
   element?: 'water' | 'fire' | 'shadow' | 'metal';
   /** Effect library ids (field-based rows) */
   effects: string[];
+  fullLinkSkill?: MonsterResourceSkill;
+  overlaySkill?: MonsterResourceSkill;
 };
 
 /**
@@ -24,6 +31,8 @@ export type MemoryBeastDef = {
 export const MEMORY_BEASTS: Record<MemoryBeastId, MemoryBeastDef> = {
   memento_ember: {
     id: 'memento_ember',
+    fullLinkSkill: { kind: 'mana', amount: 1 },
+    overlaySkill: { kind: 'mana', amount: 1 },
     name: 'Ember Wisp',
     atk: 10,
     def: 4,
@@ -33,6 +42,8 @@ export const MEMORY_BEASTS: Record<MemoryBeastId, MemoryBeastDef> = {
   },
   memento_shade: {
     id: 'memento_shade',
+    fullLinkSkill: { kind: 'draw', amount: 1 },
+    overlaySkill: { kind: 'draw', amount: 1 },
     name: 'Shade Pup',
     atk: 6,
     def: 8,
@@ -42,6 +53,8 @@ export const MEMORY_BEASTS: Record<MemoryBeastId, MemoryBeastDef> = {
   },
   memento_iron: {
     id: 'memento_iron',
+    fullLinkSkill: { kind: 'summon', amount: 1 },
+    overlaySkill: { kind: 'summon', amount: 1 },
     name: 'Iron Echo',
     atk: 14,
     def: 10,
@@ -51,6 +64,8 @@ export const MEMORY_BEASTS: Record<MemoryBeastId, MemoryBeastDef> = {
   },
   memento_link: {
     id: 'memento_link',
+    fullLinkSkill: { kind: 'draw', amount: 1 },
+    overlaySkill: { kind: 'draw', amount: 1 },
     name: 'Link Cub',
     atk: 7,
     def: 7,
@@ -59,7 +74,9 @@ export const MEMORY_BEASTS: Record<MemoryBeastId, MemoryBeastDef> = {
   },
   memento_pulse: {
     id: 'memento_pulse',
-    name: '脉冲核心',
+    fullLinkSkill: { kind: 'mana', amount: 1 },
+    overlaySkill: { kind: 'mana', amount: 1 },
+    name: "Pulse Core",
     atk: 12,
     def: 8,
     level: 2,
@@ -68,7 +85,9 @@ export const MEMORY_BEASTS: Record<MemoryBeastId, MemoryBeastDef> = {
   },
   memento_repeater: {
     id: 'memento_repeater',
-    name: '重发器',
+    fullLinkSkill: { kind: 'summon', amount: 1 },
+    overlaySkill: { kind: 'summon', amount: 1 },
+    name: "Repeater",
     atk: 10,
     def: 10,
     level: 3,
@@ -103,7 +122,9 @@ export function getBattleStats(beast: MemoryBeastDef): {
 }
 
 export function describeBeastEffects(beast: MemoryBeastDef): string[] {
-  return listEffects(beast.effects).map((e) => `【${e.name}】${e.text}`);
+  return [...listEffects(beast.effects).map((e) => `${e.name}: ${e.text}`),
+    ...(beast.fullLinkSkill ? [`[Full Link] With all unspent arrows linked to face-up monsters: ${resourceSkillText(beast.fullLinkSkill)} (once per turn)`] : []),
+    ...(beast.overlaySkill ? [`[Tribute] Tribute at least as many other monsters as this monster has arrows: ${resourceSkillText(beast.overlaySkill)} (once per turn)`] : [])];
 }
 
 /** Pick the highest-ATK owned 忆念体. */

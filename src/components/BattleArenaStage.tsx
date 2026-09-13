@@ -32,6 +32,7 @@ type Props = {
   phoneLandscape?: boolean;
   activeCell?: number | null;
   placementActive?: boolean;
+  placementCells?: number[];
   fieldDropActive?: boolean;
   fieldDropOver?: boolean;
   fieldActivationKey?: string | null;
@@ -75,6 +76,7 @@ export function BattleArenaStage({
   phoneLandscape = false,
   activeCell = null,
   placementActive = false,
+  placementCells,
   fieldDropActive = false,
   fieldDropOver = false,
   fieldActivationKey = null,
@@ -261,7 +263,7 @@ export function BattleArenaStage({
   });
 
   return (
-    <View style={[styles.root, bottomSafeArea > 0 && { paddingBottom: bottomSafeArea }]} accessibilityLabel={`3 by 3 battle arena, ${occupiedCount} occupied cells`}>
+    <View onLayout={reportArenaFrame} style={[styles.root, bottomSafeArea > 0 && { paddingBottom: bottomSafeArea }]} accessibilityLabel={`3 by 3 battle arena, ${occupiedCount} occupied cells`}>
       <View pointerEvents="none" style={styles.horizon}>
         <View style={styles.horizonGlow} />
       </View>
@@ -306,7 +308,7 @@ export function BattleArenaStage({
                       { width: cellSize, height: cellSize },
                       unit && styles.occupiedCell,
                       selected && styles.activeCell,
-                      placementActive && !unit && styles.placementCell,
+                      placementActive && !unit && (!placementCells || placementCells.includes(cell)) && styles.placementCell,
                     ]}
                   >
                   {unit ? (
@@ -373,7 +375,7 @@ export function BattleArenaStage({
                         ]}
                       >
                         <Text style={styles.unitName} numberOfLines={1}>{unit.name}</Text>
-                        <Text style={styles.unitStats}>{unit.atk}/{unit.def}</Text>
+                        <Text style={styles.unitStats}>{unit.role === 'spell' ? "Cast" : unit.faceDown ? `Set · DEF ${unit.def}` : `${unit.atk}/${unit.def}`}</Text>
                       </Animated.View>
                       </>
                     ) : (
@@ -393,7 +395,7 @@ export function BattleArenaStage({
                   ]}
                 >
                   <Text style={styles.fieldDropLabel}>
-                    {fieldDropOver ? '释放以展开场地' : '场地展开区域'}
+                    {fieldDropOver ? "Release to play field" : "Field slot"}
                   </Text>
                 </View>
               ) : null}
@@ -421,7 +423,7 @@ export function BattleArenaStage({
 
 const styles = StyleSheet.create({
   root: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -429,7 +431,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#2e2b25',
   },
   horizon: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'flex-start',
     paddingTop: 32,
@@ -495,7 +497,7 @@ const styles = StyleSheet.create({
   textureImage: { opacity: 0.52 },
   mapGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   fieldDropTarget: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 20,
@@ -568,9 +570,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff2eb',
     overflow: 'visible',
   },
-  unitCellAura: { ...StyleSheet.absoluteFillObject, overflow: 'hidden', borderRadius: 20 },
+  unitCellAura: { ...StyleSheet.absoluteFill, overflow: 'hidden', borderRadius: 20 },
   summonBurst: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     margin: 7,
     borderRadius: 18,
     borderWidth: 2,

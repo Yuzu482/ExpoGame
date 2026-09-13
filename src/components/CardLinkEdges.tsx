@@ -73,7 +73,7 @@ export function CardLinkEdges({ arrows, activated = false, emphasized = false, s
 }
 
 const styles = StyleSheet.create({
-  layer: { ...StyleSheet.absoluteFillObject, overflow: 'visible' },
+  layer: { ...StyleSheet.absoluteFill, overflow: 'visible' },
   // Inset ends leave a rounded-cap termination at each card corner, matching the
   // card's rounded frame instead of reading as four detached square strips.
   edge: { position: 'absolute', backgroundColor: 'rgba(103,174,205,0.48)', borderRadius: 99 },

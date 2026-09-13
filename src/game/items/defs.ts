@@ -43,19 +43,19 @@ export const ITEMS: Record<string, ItemDef> = {
   item_dried_meat: {
     id: 'item_dried_meat',
     name: 'Dried Meat',
-    description: 'Restore 5 stamina now; regenerate 1 HP over 4 moves.',
+    description: 'Restore 5 stamina. Heal 1 HP per step for 4 steps.',
     effect: { stamina: 5, foodHot: { healthPerMove: 1, moves: 4 } },
   },
   item_root_stew: {
     id: 'item_root_stew',
     name: 'Root Stew',
-    description: 'Restore 6 stamina now; regenerate 1 HP over 6 moves.',
+    description: 'Restore 6 stamina. Heal 1 HP per step for 6 steps.',
     effect: { stamina: 6, foodHot: { healthPerMove: 1, moves: 6 } },
   },
   item_field_feast: {
     id: 'item_field_feast',
     name: 'Field Feast',
-    description: 'Restore 8 stamina now; regenerate 2 HP over 4 moves.',
+    description: 'Restore 8 stamina. Heal 2 HP per step for 4 steps.',
     effect: { stamina: 8, foodHot: { healthPerMove: 2, moves: 4 } },
   },
 };

@@ -7,7 +7,7 @@ import type { ExploreTheme } from './themeTypes';
  */
 export const YGGDRASIL_GROVE: ExploreTheme = {
   id: 'yggdrasil-grove',
-  label: '世界树 · 一层绿野',
+  label: "Yggdrasil Grove",
   clearColor: [0.55, 0.68, 0.72, 1],
   textures: {
     wallStone: require('../../../assets/themes/yggdrasil-grove/wall_stone.png'),

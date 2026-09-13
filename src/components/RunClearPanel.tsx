@@ -1,28 +1,33 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeModalFrame } from './SafeModalFrame';
+import { RunSummary } from './RunSummary';
+import type { InMapStatus } from '../game/player/status/inMapStatus';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { RunClearState } from '../game/run/runClear';
 import { colors } from '../theme/colors';
 
 type Props = {
+  status?: InMapStatus;
   visible: boolean;
   clear: RunClearState;
   onAcknowledge: () => void;
 };
 
 const REASON_COPY: Record<RunClearState['reason'], string> = {
-  boss: '击败最终威胁，旅程告一段落。',
-  exit: '抵达出口，外域探索完成。',
+  boss: "The final guardian has fallen.",
+  exit: "You reached the exit.",
 };
 
 /** Run cleared — acknowledge clears the slot and returns to the title. */
-export function RunClearPanel({ visible, clear, onAcknowledge }: Props) {
+export function RunClearPanel({ visible, clear, onAcknowledge, status }: Props) {
   const insets = useSafeAreaInsets();
   const place = clear.mapName ?? clear.mapId;
 
   return (
     <Modal visible={visible} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right']}>
-      <View
+      <SafeModalFrame
+        scroll={false}
         style={[
           styles.backdrop,
           {
@@ -32,10 +37,13 @@ export function RunClearPanel({ visible, clear, onAcknowledge }: Props) {
         ]}
       >
         <View style={styles.sheet}>
-          <Text style={styles.kicker}>旅程完成</Text>
+          <ScrollView style={{ flex: 1, minHeight: 0 }}>
+          <Text style={styles.kicker}>Run complete</Text>
           <Text style={styles.title}>Victory</Text>
           <Text style={styles.body}>{REASON_COPY[clear.reason]}</Text>
           <Text style={styles.meta}>{place}</Text>
+          {status ? <RunSummary status={status} /> : null}
+          </ScrollView>
 
           <Pressable
             style={({ pressed }) => [
@@ -46,10 +54,10 @@ export function RunClearPanel({ visible, clear, onAcknowledge }: Props) {
             accessibilityRole="button"
             accessibilityLabel="Acknowledge victory"
           >
-            <Text style={styles.confirmText}>返回主菜单</Text>
+            <Text style={styles.confirmText}>Main menu</Text>
           </Pressable>
         </View>
-      </View>
+      </SafeModalFrame>
     </Modal>
   );
 }
@@ -62,6 +70,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   sheet: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     backgroundColor: '#0e1210',
     borderRadius: 14,
     borderWidth: 1,
@@ -94,7 +106,7 @@ const styles = StyleSheet.create({
     fontFamily: 'monospace',
   },
   confirm: {
-    marginTop: 24,
+    marginTop: 12,
     backgroundColor: colors.accent,
     borderRadius: 10,
     paddingVertical: 14,

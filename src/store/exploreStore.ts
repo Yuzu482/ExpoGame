@@ -1,3 +1,6 @@
+import { checkpointAction, isCheckpoint } from '../storage/checkpointPolicy';
+import { useAppLifecycleStore } from './appLifecycleStore';
+import { recordRunStats } from '../game/run/runFeedback';
 import { create } from 'zustand';
 
 import { chooseEventOption, type ChooseEventResult } from '../game/event/chooseEventOption';
@@ -129,17 +132,23 @@ function starterCarry() {
   };
 }
 
+let lastCheckpoint: { status: InMapStatus; slotId: SaveSlotId } | null = null;
+let persistQueue: Promise<unknown> = Promise.resolve();
+function queuePersistence(work: () => Promise<unknown>) {
+  const result = persistQueue.then(work);
+  persistQueue = result.catch(() => undefined);
+  return result;
+}
+
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
 function schedulePersist(status: InMapStatus, slotId: SaveSlotId) {
-  // Terminal run surfaces must not overwrite the slot as resumable.
-  if (status.health <= 0) return;
-  if (status.phase.kind === 'resolving' && status.phase.gameOver) return;
-  if (status.phase.kind === 'resolving' && status.phase.runClear) return;
+  if (!isCheckpoint(status)) return;
+  lastCheckpoint = { status, slotId };
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    void writeRunSave(status, slotId).catch(() => {
+    void queuePersistence(() => writeRunSave(status, slotId)).catch(() => {
       // Non-fatal: keep playing if disk write fails
     });
   }, 350);
@@ -156,14 +165,25 @@ async function wipeEndedRun(
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  await clearRunSave(useExploreStore.getState().activeSaveSlot).catch(() => undefined);
+  lastCheckpoint = null;
+  const slotId = useExploreStore.getState().activeSaveSlot;
+  if (!useExploreStore.getState().devMapActive) await queuePersistence(() => clearRunSave(slotId)).catch(() => undefined);
   set({ status: null, lastError: null, saveMeta: null, saveReady: true, devMapActive: false });
 }
 
 function commitStatus(status: InMapStatus, extra?: Partial<ExploreStore>) {
   const devMapActive = extra?.devMapActive ?? useExploreStore.getState().devMapActive;
   if (!devMapActive) {
-    schedulePersist(status, useExploreStore.getState().activeSaveSlot);
+    const slotId = extra?.activeSaveSlot ?? useExploreStore.getState().activeSaveSlot;
+    const previous = useExploreStore.getState();
+    const action = checkpointAction(previous.devMapActive || previous.activeSaveSlot !== slotId ? null : previous.status, status);
+    if (action.kind === 'save') schedulePersist(action.status, slotId);
+    if (action.kind === 'clear') {
+      if (persistTimer) clearTimeout(persistTimer);
+      persistTimer = null;
+      lastCheckpoint = null;
+      void queuePersistence(() => clearRunSave(slotId)).catch(() => undefined);
+    }
   }
   useExploreStore.setState({ status, lastError: null, ...extra });
 }
@@ -265,7 +285,7 @@ export const useExploreStore = create<ExploreStore>((set, get) => ({
       set({ lastError: loaded.reason });
       return false;
     }
-    let status = ensureSpellFieldAvailability(loaded.save.status);
+    let status = loaded.save.status;
     if (isRunFailed(status)) {
       status = beginGameOver(status, { reason: 'lp_zero' });
       await clearRunSave(slotId).catch(() => undefined);
@@ -299,7 +319,9 @@ export const useExploreStore = create<ExploreStore>((set, get) => ({
       persistTimer = null;
     }
     const slotId = get().activeSaveSlot;
-    await writeRunSave(status, slotId);
+    const checkpoint = isCheckpoint(status) ? status : lastCheckpoint?.slotId === slotId ? lastCheckpoint.status : null;
+    if (!checkpoint) return;
+    await queuePersistence(() => writeRunSave(checkpoint, slotId));
     const meta = await peekRunSaveMeta(slotId).catch(() => null);
     set({ saveMeta: meta });
   },
@@ -382,14 +404,17 @@ export const useExploreStore = create<ExploreStore>((set, get) => ({
   },
 
   move: (direction, options) => {
+    if (!useAppLifecycleStore.getState().active) return null;
     const { status } = get();
     if (!status) return null;
     const result = applyMove(status, direction, options);
+    if (result.moved) result.status = recordRunStats(result.status, { steps: 1 });
     commitStatus(result.status);
     return result;
   },
 
   turn: (facing) => {
+    if (!useAppLifecycleStore.getState().active) return;
     const { status } = get();
     if (!status) return;
     commitStatus(turnInPlace(status, facing));
@@ -408,14 +433,17 @@ export const useExploreStore = create<ExploreStore>((set, get) => ({
     const { status } = get();
     if (!status) return null;
     const result = buyShopOffer(status, offerId);
+    if (result.ok) result.status = recordRunStats(result.status, { goldSpent: status.money - result.status.money });
     commitStatus(result.status);
     return result;
   },
 
   duel: (command) => {
+    if (!useAppLifecycleStore.getState().active) return null;
     const { status } = get();
     if (!status) return null;
     const result = duelAct(status, command);
+    if (result.ok) result.status = recordRunStats(result.status, { wins: result.ended && result.won ? 1 : 0, itemsUsed: command.type === 'use_item' ? 1 : 0 });
     commitStatus(result.status);
     return result;
   },
@@ -510,6 +538,7 @@ export const useExploreStore = create<ExploreStore>((set, get) => ({
     const { status } = get();
     if (!status) return null;
     const result = useItem(status, itemId);
+    if (result.ok) result.status = recordRunStats(result.status, { itemsUsed: 1 });
     commitStatus(result.status);
     return result;
   },

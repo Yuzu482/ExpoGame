@@ -12,6 +12,7 @@ export type {
   GridRules,
   GridUnit,
   PendingChain,
+  PendingEffect,
 } from './types';
 export { DEFAULT_GRID_RULES } from './types';
 export {
@@ -26,6 +27,7 @@ export {
 export { getGridCardKit, chainBonusMultiplier } from './cardKit';
 export {
   applyGridCommand,
+  gridPlacementError,
   isMonsterActivated,
   previewMaxGridDamage,
   formatIntent,

@@ -1,4 +1,5 @@
 import type { EnterEvent } from '../../map/mapEvents';
+import { emptyRunStats, type RunStats } from '../../run/runFeedback';
 import type { MapProgressTable } from '../../map/mapProgress';
 import type { BlockType } from '../../map/mapRule';
 import type { BattleEncounter } from '../../battle/session';
@@ -27,6 +28,8 @@ export type MapPhase =
       kind: 'resolving';
       event: EnterEvent;
       settlement?: SettlementResult;
+      /** Prior pursuits captured by the completed encounter, before counter capping. */
+      fatiguePreviousPursuits?: number;
       shopOffers?: ShopOffer[];
       /** Rare: battle tile but deck empty — show encounter only */
       battlePending?: BattleEncounter;
@@ -46,6 +49,7 @@ export type MapPhase =
     };
 
 export type InMapStatus = {
+  runStats?: RunStats;
   mapId: string;
   blocks: BlockType[];
   mapProgress: MapProgressTable;
@@ -58,6 +62,7 @@ export type InMapStatus = {
   maxStamina: number;
   health: number;
   maxHealth: number;
+  /** Permanent bonus above the battle base mana cap of 3. */
   maxMana: number;
   difficulty: RunDifficulty;
   /** Cross-floor fatigue pursuit count, capped by difficulty. */
@@ -139,6 +144,7 @@ export function createInMapStatus(input: CreateInMapStatusInput): InMapStatus {
   const preset = SURVIVAL_PRESET[difficulty];
 
   return {
+    runStats: emptyRunStats(),
     mapId: input.mapId,
     blocks: [...input.blocks],
     mapProgress: input.mapProgress ? { ...input.mapProgress } : {},

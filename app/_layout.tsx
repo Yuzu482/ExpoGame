@@ -35,7 +35,17 @@ export default function RootLayout() {
           headerShown: false,
           contentStyle: { backgroundColor: '#111111' },
         }}
-      />
+      >
+        {/* Gameplay owns horizontal swipes; native dismiss gestures can steal them. */}
+        <Stack.Screen
+          name="game"
+          options={{ gestureEnabled: false, fullScreenGestureEnabled: false }}
+        />
+        <Stack.Screen
+          name="debug-map"
+          options={{ gestureEnabled: false, fullScreenGestureEnabled: false }}
+        />
+      </Stack>
     </AppProviders>
   );
 }

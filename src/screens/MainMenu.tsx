@@ -1,3 +1,4 @@
+import { SafeModalFrame } from '../components/SafeModalFrame';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ComponentProps, useEffect, useRef, useState } from 'react';
 import {
@@ -24,72 +25,21 @@ import { BREAKPOINT_WIDE } from '../platform/useExploreLayout';
 import { useExploreStore } from '../store/exploreStore';
 import { useSettingsStore, type HapticIntensity } from '../store/settingsStore';
 import { colors } from '../theme/colors';
+import { materials } from '../theme/materials';
 import { navigate } from '../nav/route';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
-type Locale = 'en' | 'zh';
-
-const CORNER_ITEMS: {
-  id: string;
-  icon: IconName;
-  labels: Record<Locale, string>;
-}[] = [
-  {
-    id: 'settings',
-    icon: 'settings-outline',
-    labels: { en: 'Settings', zh: '设置' },
-  },
-  {
-    id: 'credits',
-    icon: 'people-outline',
-    labels: { en: 'Credits', zh: '制作人员' },
-  },
+const CORNER_ITEMS: { id: string; icon: IconName; label: string }[] = [
+  { id: 'settings', icon: 'settings-outline', label: 'Settings' },
+  { id: 'credits', icon: 'people-outline', label: 'Credits' },
 ];
 
-const LOCALE_LABEL: Record<Locale, string> = {
-  en: 'EN',
-  zh: '中文',
-};
-
-const COPY: Record<Locale, {
-  title: string;
-  continue: string;
-  newRun: string;
-  saveHint: (map: string, health: number, money: number) => string;
-  language: string;
-  close: string;
-  comingSoon: string;
-  devMapTitle: string;
-  devMapHint: string;
-  devMapButton: string;
-  devMapAccessibility: string;
-}> = {
-  en: {
-    title: 'Outsiders',
-    continue: 'Continue Journey',
-    newRun: 'Enter The Outlands',
-    saveHint: (map, health, money) => `${map} · HP ${health} · Gold ${money}`,
-    language: 'Change language',
-    close: 'Close',
-    comingSoon: 'This section is not available yet.',
-    devMapTitle: 'Developer inspection map',
-    devMapHint: 'Disposable fixed map with every traversal and event node. Normal saves are not changed.',
-    devMapButton: 'OPEN FIXED MAP',
-    devMapAccessibility: 'Open fixed developer inspection map',
-  },
-  zh: {
-    title: '外域行者',
-    continue: '继续旅程',
-    newRun: '开始新旅程',
-    saveHint: (map, health, money) => `${map} · HP ${health} · 金币 ${money}`,
-    language: '切换语言',
-    close: '关闭',
-    comingSoon: '此功能区尚未开放。',
-    devMapTitle: '开发验收地图',
-    devMapHint: '一次性固定小地图，包含所有移动与事件节点，不会修改正常存档。',
-    devMapButton: '打开固定地图',
-    devMapAccessibility: '打开固定开发验收地图',
-  },
+const copy = {
+  title: 'Outsiders', continue: 'Continue', newRun: 'New run',
+  saveHint: (map: string, health: number, money: number) => `${map} · HP ${health} · Gold ${money}`,
+  close: 'Close', comingSoon: 'Not available yet.',
+  devMapTitle: 'Test map', devMapHint: 'Try all location types without changing your saves.',
+  devMapButton: 'Open test map', devMapAccessibility: 'Open test map',
 };
 
 function pressScale(value: Animated.Value, toValue: number, reduceMotion: boolean) {
@@ -110,11 +60,10 @@ function MainMenuBackdrop() {
   return (
     <View style={styles.backdrop} pointerEvents="none">
       <LinearGradient
-        colors={['#080d15', '#111a24', '#171a1e']}
+        colors={[materials.stoneInset, materials.stone, materials.stoneRaised]}
         locations={[0, 0.58, 1]}
         style={StyleSheet.absoluteFill}
       />
-      <View style={styles.cyanGlow} />
       <View style={styles.warmRune} />
       <View style={styles.ruinBand} />
       <View style={styles.ruinBandLower} />
@@ -127,7 +76,6 @@ export function MainMenuScreen() {
   const insets = useSafeAreaInsets();
   const { width: winW } = useWindowDimensions();
   const isWide = winW >= BREAKPOINT_WIDE;
-  const [locale, setLocale] = useState<Locale>('en');
   const [busy, setBusy] = useState(false);
   const [cornerItemId, setCornerItemId] = useState<string | null>(null);
   const [enteringGame, setEnteringGame] = useState(false);
@@ -184,11 +132,8 @@ export function MainMenuScreen() {
     };
   }, []);
 
-  const cycleLocale = () => {
-    setLocale((prev) => (prev === 'en' ? 'zh' : 'en'));
-  };
 
-  const copy = COPY[locale];
+
   const selectedCornerItem = CORNER_ITEMS.find((item) => item.id === cornerItemId);
 
   const enterGame = async (load: () => Promise<boolean>) => {
@@ -231,25 +176,12 @@ export function MainMenuScreen() {
           {
             paddingTop: insets.top + 16,
             paddingBottom: insets.bottom + 16,
+            paddingLeft: insets.left + 20,
+            paddingRight: insets.right + 20,
             maxWidth: isWide ? 720 : undefined,
           },
         ]}
       >
-      <View style={styles.topBar}>
-        <View style={styles.topBarSpacer} />
-        <Pressable
-          style={({ pressed }) => [
-            styles.langButton,
-            pressed && styles.pressed,
-          ]}
-          onPress={cycleLocale}
-          accessibilityRole="button"
-          accessibilityLabel={copy.language}
-        >
-          <Ionicons name="language-outline" size={18} color="#191927" />
-          <Text style={styles.langText}>{LOCALE_LABEL[locale]}</Text>
-        </Pressable>
-      </View>
 
       <View
         style={[
@@ -266,7 +198,6 @@ export function MainMenuScreen() {
           ]}
         >
           <Text style={styles.title}>{copy.title}</Text>
-          <Text style={styles.subtitle}>RUINS BEYOND THE VEIL</Text>
         </Animated.View>
         <View style={styles.heroActions}>
           <Animated.View style={{ transform: [{ scale: playScale }] }}>
@@ -296,7 +227,7 @@ export function MainMenuScreen() {
             onPress={() => navigate('saves')}
             disabled={busy}
             accessibilityRole="button"
-            accessibilityLabel={locale === 'zh' ? '选择存档' : 'Select save'}
+            accessibilityLabel={'Select save'}
           >
             <Ionicons name="save-outline" size={18} color={colors.ink} />
           </Pressable>
@@ -317,7 +248,7 @@ export function MainMenuScreen() {
         {CORNER_ITEMS.map((item) => (
           <CornerIconButton
             key={item.id}
-            label={item.labels[locale]}
+            label={item.label}
             icon={item.icon}
             onActivate={() => setCornerItemId(item.id)}
             circle
@@ -332,10 +263,10 @@ export function MainMenuScreen() {
         supportedOrientations={['landscape-left', 'landscape-right']}
         onRequestClose={() => setCornerItemId(null)}
       >
-        <View style={styles.modalBackdrop}>
+        <SafeModalFrame style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>
-              {selectedCornerItem?.labels[locale]}
+              {selectedCornerItem?.label}
             </Text>
             {selectedCornerItem?.id === 'settings' ? (
               <>
@@ -407,7 +338,7 @@ export function MainMenuScreen() {
               <Text style={styles.modalButtonText}>{copy.close}</Text>
             </Pressable>
           </View>
-        </View>
+        </SafeModalFrame>
       </Modal>
       {enteringGame ? <GameEnterTransition /> : null}
       </View>
@@ -420,12 +351,11 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
   },
-  backdrop: { ...StyleSheet.absoluteFillObject, overflow: 'hidden', backgroundColor: colors.bg },
-  cyanGlow: { position: 'absolute', width: 280, height: 280, borderRadius: 999, top: -110, right: -70, backgroundColor: 'rgba(78, 170, 184, 0.12)' },
+  backdrop: { ...StyleSheet.absoluteFill, overflow: 'hidden', backgroundColor: colors.bg },
   warmRune: { position: 'absolute', width: 190, height: 190, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(190, 126, 71, 0.2)', bottom: -92, left: -55 },
   ruinBand: { position: 'absolute', height: 1, left: 22, right: 22, top: '25%', backgroundColor: 'rgba(126, 151, 157, 0.18)' },
   ruinBandLower: { position: 'absolute', height: 1, left: 12, right: 12, bottom: '18%', backgroundColor: 'rgba(167, 112, 66, 0.14)' },
-  stoneGrid: { ...StyleSheet.absoluteFillObject, opacity: 0.12, borderWidth: 1, borderColor: '#78909a', margin: 10 },
+  stoneGrid: { ...StyleSheet.absoluteFill, opacity: 0.4, borderWidth: 1, borderColor: materials.border, margin: 10 },
   container: {
     flex: 1,
     width: '100%',
@@ -441,8 +371,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   langButton: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -450,10 +380,10 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 10,
     borderRadius: 99,
-    backgroundColor: 'rgba(31, 46, 54, 0.9)',
+    backgroundColor: materials.stoneRaised,
     borderWidth: 1,
-    borderColor: 'rgba(117, 196, 205, 0.25)',
-    shadowColor: '#b9bfd2',
+    borderColor: materials.border,
+    shadowColor: '#000',
     shadowOpacity: 0.22,
     shadowRadius: 9,
     elevation: 2,
@@ -475,11 +405,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
     paddingVertical: 18,
     borderRadius: 12,
-    backgroundColor: 'rgba(21, 31, 38, 0.92)',
-    borderWidth: 1,
-    borderColor: 'rgba(120, 183, 189, 0.32)',
-    shadowColor: '#b9bfd2',
-    shadowOpacity: 0.28,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderColor: materials.border,
+    shadowColor: '#000',
+    shadowOpacity: 0,
     shadowRadius: 16,
     elevation: 3,
   },
@@ -491,7 +421,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontFamily: 'serif',
   },
-  subtitle: { color: 'rgba(144, 205, 207, 0.72)', fontSize: 9, fontWeight: '700', letterSpacing: 2.4, textAlign: 'center', marginTop: 6 },
   heroActions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -504,11 +433,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 99,
-    backgroundColor: 'rgba(49, 73, 79, 0.96)',
+    backgroundColor: materials.copper,
     borderWidth: 1,
     borderColor: 'rgba(25,25,39,0.08)',
     overflow: 'hidden',
-    shadowColor: '#9ea6c0',
+    shadowColor: '#000',
     shadowOpacity: 0.3,
     shadowRadius: 11,
     elevation: 4,
@@ -523,10 +452,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 99,
-    backgroundColor: '#A26A3D',
+    backgroundColor: materials.stoneRaised,
     borderWidth: 1,
-    borderColor: 'rgba(238, 177, 110, 0.55)',
-    shadowColor: '#9ea6c0',
+    borderColor: materials.border,
+    shadowColor: '#000',
     shadowOpacity: 0.3,
     shadowRadius: 11,
     elevation: 4,

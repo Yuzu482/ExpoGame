@@ -1,3 +1,5 @@
+import { GameIcon, type GameIconName } from './GameIcon';
+import { SafeModalFrame } from './SafeModalFrame';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,6 +10,8 @@ import {
 import type { RunPath } from '../game/run/path/types';
 import { PATH_NODE_LABEL } from '../game/run/path/types';
 import { colors } from '../theme/colors';
+
+const nodeIcons: Record<import('../game/run/path/types').PathNodeKind, GameIconName> = { start: 'next', battle: 'attack', elite: 'monster', boss: 'win', event: 'xp', shop: 'shop', chest: 'bag', rest: 'health' };
 
 type Props = {
   visible: boolean;
@@ -31,7 +35,7 @@ export function PathSelectPanel({
 
   return (
     <Modal visible={visible} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={() => undefined}>
-      <View
+      <SafeModalFrame scroll={false}
         style={[
           styles.backdrop,
           {
@@ -42,10 +46,9 @@ export function PathSelectPanel({
       >
         <View style={styles.sheet}>
           <Text style={styles.kicker}>Act {path.act}</Text>
-          <Text style={styles.title}>选择前进路线</Text>
+          <Text style={styles.title}>Choose a path</Text>
           <Text style={styles.hint}>
-            种子 {path.seed} · 点选高亮节点进入遭遇
-          </Text>
+            Tap a highlighted node</Text>
 
           <ScrollView
             style={styles.scroll}
@@ -67,8 +70,8 @@ export function PathSelectPanel({
                         disabled={!canPick}
                         onPress={() => onChoose(node.id)}
                         accessibilityRole="button"
-                        accessibilityLabel={`${PATH_NODE_LABEL[node.kind]}路线节点`}
-                        accessibilityHint={canPick ? '点按选择此路线' : done ? '此路线已完成' : '此路线当前不可用'}
+                        accessibilityLabel={`${PATH_NODE_LABEL[node.kind]} path node`}
+                        accessibilityHint={canPick ? "Choose this path" : done ? "Completed" : "Path unavailable"}
                         accessibilityState={{ disabled: !canPick, selected: here }}
                         style={({ pressed }) => [
                           styles.node,
@@ -80,13 +83,13 @@ export function PathSelectPanel({
                           pressed && canPick && styles.pressed,
                         ]}
                       >
-                        <Text style={styles.nodeLabel}>
+                        <GameIcon name={nodeIcons[node.kind]} size={22} /><Text style={styles.nodeLabel}>
                           {PATH_NODE_LABEL[node.kind]}
                         </Text>
                         {canPick ? (
-                          <Text style={styles.nodeCue}>可选</Text>
+                          <GameIcon name="next" size={12} />
                         ) : done ? (
-                          <Text style={styles.nodeCue}>已过</Text>
+                          <GameIcon name="confirm" size={12} />
                         ) : null}
                       </Pressable>
                     );
@@ -100,12 +103,11 @@ export function PathSelectPanel({
 
           {getPathNode(path, path.currentId) ? (
             <Text style={styles.footer}>
-              当前位置：
-              {PATH_NODE_LABEL[getPathNode(path, path.currentId)!.kind]}
+              You are here: {PATH_NODE_LABEL[getPathNode(path, path.currentId)!.kind]}
             </Text>
           ) : null}
         </View>
-      </View>
+      </SafeModalFrame>
     </Modal>
   );
 }

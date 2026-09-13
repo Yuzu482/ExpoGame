@@ -47,11 +47,11 @@ export type CompassHudProps = {
 };
 
 function exitDistanceHint(distance: number | null): string {
-  if (distance == null) return '距离未知';
-  if (distance <= 7) return '近处';
-  if (distance <= 15) return '附近';
-  if (distance <= 27) return '较远';
-  return '很远';
+  if (distance == null) return "Distance unknown";
+  if (distance <= 7) return "Close";
+  if (distance <= 15) return "Nearby";
+  if (distance <= 27) return "Far";
+  return "Distant";
 }
 
 const TYPE_STYLE: Record<
@@ -69,21 +69,21 @@ const TYPE_STYLE: Record<
 const EXIT_COLOR = '#52d98a';
 
 const HEADING_LABEL: Record<'N' | 'E' | 'S' | 'W', string> = {
-  N: '北',
-  E: '东',
-  S: '南',
-  W: '西',
+  N: "N",
+  E: "E",
+  S: "S",
+  W: "W",
 };
 
 const DIR_LABELS = [
-  '正前方',
-  '右前方',
-  '正右方',
-  '右后方',
-  '后方',
-  '左后方',
-  '正左方',
-  '左前方',
+  "Ahead",
+  "Ahead right",
+  "Right",
+  "Behind right",
+  "Behind",
+  "Behind left",
+  "Left",
+  "Ahead left",
 ] as const;
 
 /** Signed shortest delta into (-180, 180]. */
@@ -246,10 +246,10 @@ export function CompassHud({
             ]}
           >
             {exitFound
-              ? `出口 ${exit!.distance} 步 · ${bearingLabel(exitDelta)}`
+              ? `Exit · ${exit!.distance} steps · ${bearingLabel(exitDelta)}`
               : exitUndiscovered
-                ? `出口未发现 · ${exitDistanceHint(exitState.distance)}`
-                : '出口不适用'}
+                ? `Exit unseen · ${exitDistanceHint(exitState.distance)}`
+                : "No exit"}
           </Text>
           <Text
             style={[
@@ -265,10 +265,10 @@ export function CompassHud({
             ]}
           >
             {exitFound
-              ? `出口 ${exit!.distance} 步 · ${bearingLabel(exitDelta)}`
+              ? `Exit · ${exit!.distance} steps · ${bearingLabel(exitDelta)}`
               : exit
-                ? '出口未发现 · 较远'
-                : '出口不适用'}
+                ? "Exit unseen · Far"
+                : "No exit"}
           </Text>
         </View>
 
@@ -304,7 +304,7 @@ export function CompassHud({
               </Text>
             </View>
             <Text style={[styles.nearestText, compact && styles.nearestTextCompact]}>
-              {nearest.distance} 步 · {bearingLabel(
+              {nearest.distance}  steps · {bearingLabel(
                 shortestDelta(nearest.bearingDeg, headingDeg),
               )}
             </Text>

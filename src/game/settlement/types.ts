@@ -42,5 +42,5 @@ export function formatSettlement(result: SettlementResult): string {
     result.mementos.length === 0
       ? '—'
       : result.mementos.map((m) => m.id).join(',');
-  return `money+${result.money} exp+${result.experience} items[${items}] 忆念体[${mem}]`;
+  return `money+${result.money} exp+${result.experience} items[${items}] Cards[${mem}]`;
 }

@@ -1,3 +1,4 @@
+import { SafeModalFrame } from './SafeModalFrame';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '../theme/colors';
@@ -25,15 +26,14 @@ export function MapTravelSurface({
 
   return (
     <Modal visible={visible} transparent animationType="fade" supportedOrientations={['landscape-left', 'landscape-right']}>
-      <View style={styles.backdrop}>
+      <SafeModalFrame style={styles.backdrop}>
         <View style={styles.sheet}>
-          <Text style={styles.title}>离开当前区域</Text>
+          <Text style={styles.title}>Leave this floor?</Text>
           <Text style={styles.body}>
             {fromMapId} → {label}
           </Text>
           <Text style={styles.hint}>
-            会携带生命、金钱、背包、忆念体与装备牌组；本层格子状态重置。
-          </Text>
+            Keep your HP, gold, items and cards. This floor resets when you leave.</Text>
           <View style={styles.row}>
             <Pressable
               style={({ pressed }) => [
@@ -43,7 +43,7 @@ export function MapTravelSurface({
               ]}
               onPress={onCancel}
             >
-              <Text style={styles.cancelText}>暂不离开</Text>
+              <Text style={styles.cancelText}>Stay</Text>
             </Pressable>
             <Pressable
               style={({ pressed }) => [
@@ -53,11 +53,11 @@ export function MapTravelSurface({
               ]}
               onPress={onConfirm}
             >
-              <Text style={styles.confirmText}>前往</Text>
+              <Text style={styles.confirmText}>Travel</Text>
             </Pressable>
           </View>
         </View>
-      </View>
+      </SafeModalFrame>
     </Modal>
   );
 }

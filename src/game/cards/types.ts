@@ -4,7 +4,9 @@ export type SpellOp =
   | { op: 'heal_lp'; amount: number }
   | { op: 'damage_enemy'; amount: number }
   | { op: 'gain_block'; amount: number }
-  | { op: 'draw'; count: number };
+  | { op: 'draw'; count: number }
+  | { op: 'refresh_units' }
+  | { op: 'gain_places'; count: number };
 
 export type FieldAura =
   | { kind: 'player_atk'; amount: number }

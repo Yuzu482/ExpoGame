@@ -35,6 +35,8 @@ export const SCENE_UNIFORM_NAMES = [
   'uCanopy',
   'uNodeFromFloor',
   'uWallVar',
+  'uWallSaturation',
+  'uWallContrast',
   'uProceduralWalls',
   'uProceduralFloor',
 ] as const;
@@ -70,6 +72,8 @@ uniform float uFloorUv;
 uniform float uCanopy;
 uniform float uNodeFromFloor;
 uniform float uWallVar;
+uniform float uWallSaturation;
+uniform float uWallContrast;
 uniform float uProceduralWalls;
 uniform float uProceduralFloor;
 
@@ -369,7 +373,7 @@ vec3 floorCast(vec2 uv, float col, float wallDist) {
   vec2 world = uCamPos + ray * geoDist;
 
   float fog = clamp(rowDist * 0.034, 0.0, 0.5);
-  float shade = mix(0.62, 1.06, 1.0 / (1.0 + rowDist * 0.095));
+  float shade = mix(0.52, 0.92, 1.0 / (1.0 + rowDist * 0.095));
   shade *= 1.0 - abs(cameraX) * 0.08;
 
   if (world.x < 0.0 || world.y < 0.0 ||
@@ -488,6 +492,11 @@ void main() {
     ? sampleWallAlbedo(mat, along, v01)
     : fallbackWall(mat, along, v01, v01);
 
+  // Theme-controlled colour restraint also applies to missing-texture fallback.
+  // Keep floor hazard colours outside this treatment.
+  body = softSat(body, clamp(uWallSaturation, 0.0, 1.0));
+  body = mix(vec3(0.42), body, clamp(uWallContrast, 0.0, 1.0));
+
   // Soft accent wash only (no panel lines / cutouts)
   if (accent > 0.5) {
     body = mix(body, accentCol, 0.06);
@@ -496,9 +505,12 @@ void main() {
     body = mix(body, accentCol, 0.12);
   }
 
-  float geoAo = mix(0.88, 1.0, smoothstep(0.0, 0.12, v01) * smoothstep(0.0, 0.12, 1.0 - v01));
+  // Broad base contact shade and a narrow top edge give flat walls weight.
+  // This is a static tonal cue, not an additional light or shadow pass.
+  float geoAo = mix(0.72, 1.0, smoothstep(0.0, 0.22, v01))
+    * mix(0.9, 1.0, smoothstep(0.0, 0.06, 1.0 - v01));
   float lit = mix(0.72, 1.1, shade) * geoAo;
-  if (side > 0.5) lit *= 0.92;
+  if (side > 0.5) lit *= 0.84;
   lit *= 1.0 - abs(uv.x - 0.5) * 0.06;
   lit *= mix(0.94, 1.04, smoothstep(0.0, 0.55, v01));
 

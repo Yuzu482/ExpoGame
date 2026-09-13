@@ -1,3 +1,9 @@
+import { IconStat } from '../components/GameIcon';
+import { exploreSwipe } from '../platform/touchControls';
+import { battleResourceEvent, type ResourceEvent } from '../game/battle/grid/resourceFeedback';
+import { useAppLifecycleStore } from '../store/appLifecycleStore';
+import { settlementGrowth } from '../game/run/runFeedback';
+import { deckCapacityForLevel } from '../game/player/progression';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
@@ -58,6 +64,7 @@ import { useFpViewMotion } from '../platform/useFpViewMotion';
 import { useExploreStore } from '../store/exploreStore';
 import { colors } from '../theme/colors';
 import { playSfx } from '../audio/sfx';
+import { battleActionMessage } from '../game/battle/grid/feedback';
 import { startBattleMusic, stopBattleMusic } from '../audio/music';
 import { replace } from '../nav/route';
 
@@ -118,6 +125,9 @@ type Props = {
 export function ExplorePlay({ debug = false }: Props) {
   const insets = useSafeAreaInsets();
   const status = useExploreStore((s) => s.status);
+  const appActive = useAppLifecycleStore(s => s.active);
+  const resumeId = useAppLifecycleStore(s => s.resumeId);
+  const arrivalResumeId = useRef(resumeId).current;
   const lastError = useExploreStore((s) => s.lastError);
   const startDemo = useExploreStore((s) => s.startDemo);
   const resetDemo = useExploreStore((s) => s.resetDemo);
@@ -140,6 +150,9 @@ export function ExplorePlay({ debug = false }: Props) {
   const [eventNotice, setEventNotice] = useState<string | null>(null);
   const [bagOpen, setBagOpen] = useState(false);
   const [bagNotice, setBagNotice] = useState<string | null>(null);
+  const [resourceEvents, setResourceEvents] = useState<ResourceEvent[]>([]);
+  const battleActive = status?.phase.kind === 'resolving' && !!status.phase.battle;
+  useEffect(() => { if (!battleActive) setResourceEvents([]); }, [battleActive]);
   const [duelNotice, setDuelNotice] = useState<string | null>(null);
   const [deckOpen, setDeckOpen] = useState(false);
   const [deckDraft, setDeckDraft] = useState<string[]>([]);
@@ -154,6 +167,7 @@ export function ExplorePlay({ debug = false }: Props) {
   const [encounterReady, setEncounterReady] = useState(false);
   const [settlementReady, setSettlementReady] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  const inputBlocked = bagOpen || deckOpen || mapOpen;
   const [mapZoomIndex, setMapZoomIndex] = useState(1);
   const [miniMapOffset, setMiniMapOffset] = useState({ x: 0, y: 0 });
   const [playShellBox, setPlayShellBox] = useState({ width: 0, height: 0 });
@@ -262,8 +276,10 @@ export function ExplorePlay({ debug = false }: Props) {
     turnAround: () => {},
   });
   const gestureStateRef = useRef({ enabled: false, idle: false, busy: false });
+  const gestureResumeId = useRef(-1);
+  useEffect(() => { if (inputBlocked) gestureResumeId.current = -1; }, [inputBlocked]);
   gestureStateRef.current = {
-    enabled: immersiveMobile,
+    enabled: immersiveMobile && !inputBlocked,
     idle: status?.phase.kind === 'idle',
     busy: view.busy,
   };
@@ -271,26 +287,25 @@ export function ExplorePlay({ debug = false }: Props) {
   const mobileGestureResponder = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, gesture) =>
+        useAppLifecycleStore.getState().active &&
         gestureStateRef.current.enabled &&
         gestureStateRef.current.idle &&
         !gestureStateRef.current.busy &&
         (Math.abs(gesture.dx) > 12 || Math.abs(gesture.dy) > 12),
+      onPanResponderGrant: (_, gesture) => { gestureResumeId.current = gesture.numberActiveTouches === 1 ? useAppLifecycleStore.getState().resumeId : -1; },
+      onPanResponderMove: (_, gesture) => { if (gesture.numberActiveTouches > 1) gestureResumeId.current = -1; },
+      onPanResponderTerminate: () => { gestureResumeId.current = -1; },
       onPanResponderRelease: (_, gesture) => {
+        const lifecycle = useAppLifecycleStore.getState();
+        if (!lifecycle.active || gestureResumeId.current !== lifecycle.resumeId) return;
+        gestureResumeId.current = -1;
         if (
           !gestureStateRef.current.enabled ||
           !gestureStateRef.current.idle ||
           gestureStateRef.current.busy
         ) return;
-        const { dx, dy } = gesture;
-        if (Math.hypot(dx, dy) < 48) return;
-        if (Math.abs(dx) > Math.abs(dy)) {
-          if (dx > 0) controlsRef.current.turnRight();
-          else controlsRef.current.turnLeft();
-        } else if (dy < 0) {
-          controlsRef.current.forward();
-        } else {
-          controlsRef.current.turnAround();
-        }
+        const action = exploreSwipe(gesture.dx, gesture.dy);
+        if (action) controlsRef.current[action]();
       },
     }),
   ).current;
@@ -299,8 +314,7 @@ export function ExplorePlay({ debug = false }: Props) {
     enabled:
       !!status &&
       status.phase.kind === 'idle' &&
-      !bagOpen &&
-      !deckOpen &&
+      !inputBlocked &&
       !view.busy,
     forward: () => controlsRef.current.forward(),
     back: () => controlsRef.current.back(),
@@ -389,15 +403,17 @@ export function ExplorePlay({ debug = false }: Props) {
     return withRuntimeBlocks(mapTemplateForStatus, runtimeBlocks);
   }, [mapTemplateForStatus, runtimeBlocks]);
 
+  // Keep screen state and the run, but release native modals, gestures and GL while inactive.
+  if (!appActive) return <View style={styles.root} />;
   if (!status) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + 12 }]}>
         <Text style={styles.meta}>
           {runEnded
-            ? '返回主菜单…'
+            ? "Returning to menu…"
             : debug
-              ? '进入外域…'
-              : '未找到进行中的旅程…'}
+              ? "Entering the Outlands…"
+              : "No active run."}
         </Text>
       </View>
     );
@@ -513,7 +529,7 @@ export function ExplorePlay({ debug = false }: Props) {
       />
     ) : null;
   const move = (direction: Direction) => {
-    if (view.busy) return;
+    if (view.busy || inputBlocked) return;
     const result = moveStore(direction, {
       skipRandomEncounters: testMode && skipRandomEncounters,
     });
@@ -552,15 +568,15 @@ export function ExplorePlay({ debug = false }: Props) {
     move(back);
   };
   const faceLeft = () => {
-    if (view.busy) return;
+    if (view.busy || inputBlocked) return;
     turnStore(turnLeft(facing));
   };
   const faceRight = () => {
-    if (view.busy) return;
+    if (view.busy || inputBlocked) return;
     turnStore(turnRight(facing));
   };
   const turnAround = () => {
-    if (view.busy) return;
+    if (view.busy || inputBlocked) return;
     turnStore(turnRight(turnRight(facing)));
   };
 
@@ -590,19 +606,30 @@ export function ExplorePlay({ debug = false }: Props) {
   };
 
   const onDuel = (command: DuelCommand) => {
+    const lifecycle = useAppLifecycleStore.getState();
+    if (!lifecycle.active || lifecycle.resumeId !== resumeId) return;
+    const before = useExploreStore.getState().status;
+    const previousBattle = before?.phase.kind === 'resolving' ? before.phase.battle : undefined;
     const result = duelStore(command);
     if (!result) return;
     if (!result.ok) {
       void playSfx('denied', 0.48);
-      setDuelNotice(result.reason);
+      setDuelNotice(battleActionMessage(result.reason));
       return;
     }
-    if (command.type === 'pass_chain' || command.type === 'follow_cell') {
-      void playSfx('chain', 0.58);
-    } else if (command.type === 'end_turn') {
+    const nextBattle = result.status.phase.kind === 'resolving' ? result.status.phase.battle : undefined;
+    if (previousBattle && nextBattle) {
+      const event = battleResourceEvent(previousBattle, nextBattle, command);
+      setResourceEvents(events => [event, ...events].slice(0, 30));
+    }
+    const enemyDamaged = previousBattle != null && (result.won === true || (nextBattle != null && nextBattle.enemyHp < previousBattle.enemyHp));
+    const playerDamaged = previousBattle != null && result.status.health < previousBattle.playerLp;
+    if (enemyDamaged) {
       void playSfx('attack', 0.68);
-    } else if (command.type === 'open_cell' || command.type === 'open_hand') {
+    } else if (playerDamaged) {
       void playSfx('hit', 0.54);
+    } else if (command.type === 'follow_cell') {
+      void playSfx('chain', 0.58);
     } else {
       void playSfx('uiClick', 0.42);
     }
@@ -727,7 +754,7 @@ export function ExplorePlay({ debug = false }: Props) {
       setBagNotice(result.reason);
       return;
     }
-    setBagNotice(`已使用 ${result.itemName}`);
+    setBagNotice(`Used ${result.itemName}`);
   };
 
   const reset = () => {
@@ -794,28 +821,28 @@ export function ExplorePlay({ debug = false }: Props) {
 
   const phaseHint =
     phase.kind === 'idle'
-      ? '探索中'
+      ? "Exploring"
       : phase.pathSelect
-        ? '选路'
+        ? "Choose path"
         : phase.runClear
-          ? '通关'
+          ? "Victory"
           : phase.gameOver
-            ? '失败'
+            ? "Defeat"
             : phase.settlement
-              ? '结算'
+              ? "Rewards"
               : phase.cardDraft
-                ? '选卡'
+                ? "Choose cards"
                 : phase.battle
-                  ? '决斗'
+                  ? "Battle"
                   : phase.battlePending
-                    ? '开战准备'
+                    ? "Prepare"
                     : phase.scriptEvent
-                      ? '事件'
+                      ? "Event"
                       : phase.shopOffers
-                        ? '商店'
+                        ? "Shop"
                         : phase.mapTravel
-                          ? '离开区域'
-                          : '处理中';
+                          ? "Travel"
+                          : "Resolving…";
 
   return (
     <View
@@ -826,6 +853,7 @@ export function ExplorePlay({ debug = false }: Props) {
           : {
               paddingTop: insets.top + 8,
               paddingBottom: insets.bottom + 8,
+              paddingLeft: insets.left + 12, paddingRight: insets.right + 12,
             },
       ]}
     >
@@ -862,9 +890,9 @@ export function ExplorePlay({ debug = false }: Props) {
           accessibilityHint="Returns to the main menu"
           accessibilityState={{ disabled: false, busy: false }}
         >
-          <Text style={styles.backText}>← 主菜单</Text>
+          <Text style={styles.backText}>← Menu</Text>
         </Pressable>
-        <Text style={styles.title}>{debug ? 'Debug map' : '外域'}</Text>
+        <Text style={styles.title}>{debug ? 'Debug map' : "Outlands"}</Text>
         {debug ? (
           <Text style={styles.storeTag}>exploreStore · harness</Text>
         ) : null}
@@ -880,12 +908,15 @@ export function ExplorePlay({ debug = false }: Props) {
           compact={false}
         />
       ) : null}
-      {!immersiveMobile ? <Text style={styles.meta}>
-        Lv {status.level} · XP {status.experience}/100 · 牌组 {status.battleDeck.length}/{DECK_MAX_SIZE} · 金 {status.money} · {phaseHint}
-        {status.burningStepsRemaining > 0 ? ' · 灼烧 ' + status.burningStepsRemaining : ''}
-        {status.toxinCount > 0 ? ' · 毒素 ' + status.toxinCount : ''}
-        {status.seed != null ? ` · seed ${status.seed}` : ''}
-      </Text> : null}
+      {!immersiveMobile ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingVertical: 4 }}>
+        <IconStat icon="level" label="Level" value={status.level} />
+        <IconStat icon="xp" label="XP" value={`${status.experience}/100`} />
+        <IconStat icon="deck" label="Deck" value={`${status.battleDeck.length}/${DECK_MAX_SIZE}`} />
+        <IconStat icon="gold" label="Gold" value={status.money} />
+        {status.burningStepsRemaining > 0 && <IconStat icon="burn" label="Burn steps" value={status.burningStepsRemaining} />}
+        {status.toxinCount > 0 && <IconStat icon="poison" label="Poison" value={status.toxinCount} />}
+        {debug && <Text style={styles.meta}>{phaseHint} · seed {status.seed}</Text>}
+      </View> : null}
       {debug ? (
         <Text style={styles.meta}>
           {status.mapId} · ({pos.x},{pos.y}) · {facing} ·{' '}
@@ -922,10 +953,12 @@ export function ExplorePlay({ debug = false }: Props) {
                 stamina={status.stamina}
                 maxStamina={status.maxStamina}
                 compact
+                left={insets.left + 12}
                 top={Math.max(insets.top, 10)}
               />
               <EncounterRiskLamp
                 stepsSinceBattle={status.stepsSinceBattle}
+                right={insets.right + 12}
                 top={Math.max(insets.top, 10)}
               />
               </>
@@ -1010,7 +1043,7 @@ export function ExplorePlay({ debug = false }: Props) {
             />
           ) : null}
           {!immersiveMobile && layout.showKeyHints ? (
-            <Text style={styles.keyHint}>WASD / 方向键 · 空闲时可移动</Text>
+            <Text style={styles.keyHint}>WASD / Arrow keys to move</Text>
           ) : null}
         </View>
 
@@ -1043,7 +1076,7 @@ export function ExplorePlay({ debug = false }: Props) {
             ]}
           >
             <View style={styles.miniHeader}>
-              <Text style={styles.miniTitle}>小地图</Text>
+              <Text style={styles.miniTitle}>Map</Text>
               <View style={styles.zoomControls}>
                 <Pressable
                   style={styles.zoomButton}
@@ -1145,11 +1178,11 @@ export function ExplorePlay({ debug = false }: Props) {
           </View>
 
           <View style={styles.pad}>
-            <PadButton label="↑ 前进" onPress={stepForward} wide={layout.isWide} busy={view.busy} />
+            <PadButton label="↑ Forward" onPress={stepForward} wide={layout.isWide} busy={view.busy} />
             <View style={styles.padMid}>
-              <PadButton label="← 转向" onPress={faceLeft} wide={layout.isWide} busy={view.busy} />
-              <PadButton label="↓ 后退" onPress={stepBack} wide={layout.isWide} busy={view.busy} />
-              <PadButton label="→ 转向" onPress={faceRight} wide={layout.isWide} busy={view.busy} />
+              <PadButton label="← Turn" onPress={faceLeft} wide={layout.isWide} busy={view.busy} />
+              <PadButton label="↓ Back" onPress={stepBack} wide={layout.isWide} busy={view.busy} />
+              <PadButton label="→ Turn" onPress={faceRight} wide={layout.isWide} busy={view.busy} />
             </View>
             {needsPlainResolve ? (
               <Pressable
@@ -1164,7 +1197,7 @@ export function ExplorePlay({ debug = false }: Props) {
                 accessibilityHint="Resolves the current exploration result"
                 accessibilityState={{ disabled: false, busy: view.busy }}
               >
-                <Text style={styles.resolveText}>继续</Text>
+                <Text style={styles.resolveText}>Continue</Text>
               </Pressable>
             ) : null}
             {debug ? (
@@ -1195,7 +1228,7 @@ export function ExplorePlay({ debug = false }: Props) {
                   accessibilityHint="Sets debug health to zero"
                   accessibilityState={{ disabled: false, busy: false }}
                 >
-                  <Text style={styles.killText}>清空血量</Text>
+                  <Text style={styles.killText}>Set HP to zero</Text>
                 </Pressable>
                 <Pressable
                   style={({ pressed }) => [
@@ -1209,15 +1242,15 @@ export function ExplorePlay({ debug = false }: Props) {
                   accessibilityHint="Completes the debug run immediately"
                   accessibilityState={{ disabled: false, busy: false }}
                 >
-                  <Text style={styles.winText}>一键通关</Text>
+                  <Text style={styles.winText}>Complete run</Text>
                 </Pressable>
               </View>
             ) : null}
             {testMode ? (
               <View style={styles.testOptionRow}>
                 <View style={styles.testOptionCopy}>
-                  <Text style={styles.testOptionLabel}>跳过随机战斗</Text>
-                  <Text style={styles.testOptionHint}>跳过道路随机遭遇与疲劳追猎，固定节点仍然生效</Text>
+                  <Text style={styles.testOptionLabel}>Skip random battles</Text>
+                  <Text style={styles.testOptionHint}>Skip random and fatigue encounters. Fixed encounters stay active.</Text>
                 </View>
                 <Switch
                   value={skipRandomEncounters}
@@ -1244,7 +1277,7 @@ export function ExplorePlay({ debug = false }: Props) {
                     setDeckOpen(true);
                   }}
                 >
-                  <Text style={styles.bagText}>牌组</Text>
+                  <Text style={styles.bagText}>Deck</Text>
                 </Pressable>
               </View>
             ) : null}
@@ -1333,6 +1366,8 @@ export function ExplorePlay({ debug = false }: Props) {
         <SettlementPanel
           visible
           result={pendingSettlement}
+          growth={settlementGrowth(status)}
+          finale={pendingSettlement.source === 'boss' && pendingSettlement.outcome === 'win' && map.clearsRunOnBoss === true && !status.runPath}
           onConfirm={onResolve}
         />
       ) : null}
@@ -1341,6 +1376,8 @@ export function ExplorePlay({ debug = false }: Props) {
         <CardDraftPanel
           visible
           draft={pendingDraft}
+          deckSlots={Math.max(0, deckCapacityForLevel(status.level) - status.battleDeck.length)}
+          finale={pendingDraft.source === 'boss' && map.clearsRunOnBoss === true && !status.runPath}
           selectedIndexes={draftSelected}
           onToggleIndex={onToggleDraft}
           onConfirm={onConfirmDraft}
@@ -1353,6 +1390,7 @@ export function ExplorePlay({ debug = false }: Props) {
         <GameOverPanel
           visible
           gameOver={pendingGameOver}
+          status={status}
           onAcknowledge={onAcknowledgeGameOver}
         />
       ) : null}
@@ -1361,6 +1399,7 @@ export function ExplorePlay({ debug = false }: Props) {
         <RunClearPanel
           visible
           clear={pendingRunClear}
+          status={status}
           onAcknowledge={onAcknowledgeRunClear}
         />
       ) : null}
@@ -1387,6 +1426,7 @@ export function ExplorePlay({ debug = false }: Props) {
 
       {pendingPreBattle ? (
         <PreBattleDeckSurface
+          maxSize={deckCapacityForLevel(status.level)}
           visible
           encounter={pendingPreBattle}
           owned={status.mementos}
@@ -1412,20 +1452,22 @@ export function ExplorePlay({ debug = false }: Props) {
         <GridDuelPanel
           visible
           session={pendingDuel}
+           maxStamina={status.maxStamina}
           backpack={status.backpack}
           stamina={status.stamina}
           notice={duelNotice}
-          onPlace={(handInstanceId, cell) =>
-            onDuel({ type: 'place', handInstanceId, cell })
+          resourceEvents={resourceEvents}
+          onPlace={(handInstanceId, cell, faceDown) =>
+            onDuel({ type: 'place', handInstanceId, cell, faceDown })
           }
+          onMonsterSkill={onDuel}
+          onFlip={(cell) => onDuel({ type: 'flip', cell })}
           onRotate={(cell) => onDuel({ type: 'rotate', cell })}
           onOpenHand={(handInstanceId) => onDuel({ type: 'open_hand', handInstanceId })}
-          onFollowHand={(handInstanceId) =>
-            onDuel({ type: 'follow_hand', handInstanceId })
-          }
           onFollowCell={(cell) => onDuel({ type: 'follow_cell', cell })}
           onPassChain={() => onDuel({ type: 'pass_chain' })}
           onEndTurn={() => onDuel({ type: 'end_turn' })}
+          onResolveEffect={(effectId, accept) => onDuel({ type: 'resolve_effect', effectId, accept })}
           onDiscard={(handInstanceId) => onDuel({ type: 'discard', handInstanceId })}
           onUseItem={(itemId) => onDuel({ type: 'use_item', itemId })}
           onClearField={() => onDuel({ type: 'clear_field' })}
@@ -1457,13 +1499,16 @@ export function ExplorePlay({ debug = false }: Props) {
         }
         backpack={status.backpack}
         health={status.health}
+        maxHealth={status.maxHealth}
         stamina={status.stamina}
+        maxStamina={status.maxStamina}
         onUse={onUseItem}
         onClose={() => setBagOpen(false)}
         notice={bagNotice}
       />
 
       <DeckBuilderPanel
+        maxSize={deckCapacityForLevel(status.level)}
         visible={
           deckOpen &&
           (phase.kind === 'idle' ||
@@ -1476,7 +1521,7 @@ export function ExplorePlay({ debug = false }: Props) {
         onClose={() => setDeckOpen(false)}
         notice={deckNotice}
       />
-      {!debug ? <GameArrivalTransition /> : null}
+      {!debug && resumeId === arrivalResumeId ? <GameArrivalTransition /> : null}
     </View>
   );
 }
@@ -1488,6 +1533,7 @@ function ExploreResourceHud({
   maxStamina,
   compact,
   top,
+  left,
 }: {
   health: number;
   maxHealth: number;
@@ -1495,17 +1541,18 @@ function ExploreResourceHud({
   maxStamina: number;
   compact: boolean;
   top?: number;
+  left?: number;
 }) {
   const resources = [
     { label: 'HP', value: health, max: maxHealth, icon: 'heart' as const, color: '#ef8f86' },
-    { label: 'SP', value: stamina, max: maxStamina, icon: 'flash' as const, color: '#b7c89a' },
+    { label: 'SP', value: stamina, max: maxStamina, icon: 'footsteps-outline' as const, color: '#b7c89a' },
   ];
   return (
     <View
       pointerEvents="none"
       accessible
       accessibilityLabel={`Health ${health} of ${maxHealth}, stamina ${stamina} of ${maxStamina}`}
-      style={[styles.resourceHud, compact && styles.resourceHudCompact, top != null && { top }]}
+      style={[styles.resourceHud, compact && styles.resourceHudCompact, top != null && { top }, left != null && { left }]}
     >
       {resources.map((resource) => {
         const ratio = Math.max(0, Math.min(1, resource.value / Math.max(1, resource.max)));
@@ -1513,7 +1560,7 @@ function ExploreResourceHud({
         return (
           <View key={resource.label} style={styles.resourceItem}>
             <Ionicons name={danger ? 'warning' : resource.icon} size={compact ? 12 : 14} color={danger ? '#ffb39a' : resource.color} />
-            <Text style={[styles.resourceLabel, danger && styles.resourceDanger]}>{resource.label}</Text>
+
             <View style={styles.resourceTrack}>
               <View style={[styles.resourceFill, { width: `${ratio * 100}%`, backgroundColor: danger ? '#ff806f' : resource.color }]} />
             </View>
@@ -1525,7 +1572,7 @@ function ExploreResourceHud({
   );
 }
 
-function EncounterRiskLamp({ stepsSinceBattle, top }: { stepsSinceBattle: number; top: number }) {
+function EncounterRiskLamp({ stepsSinceBattle, top, right }: { stepsSinceBattle: number; top: number; right: number }) {
   const risk = encounterRiskForSteps(stepsSinceBattle);
   const pulse = useRef(new Animated.Value(0.28)).current;
   useEffect(() => {
@@ -1543,7 +1590,7 @@ function EncounterRiskLamp({ stepsSinceBattle, top }: { stepsSinceBattle: number
       pointerEvents="none"
       accessible
       accessibilityLabel={`Encounter risk ${Math.round(risk.chance * 100)} percent, ${risk.level}`}
-      style={[styles.riskLamp, { top }]}
+      style={[styles.riskLamp, { top, right }]}
     >
       <Animated.View style={[styles.riskGlow, { backgroundColor: risk.color, opacity: pulse, transform: [{ scale: pulse.interpolate({ inputRange: [0.28, 1], outputRange: [0.84, 1.15] }) }] }]} />
       <Ionicons name="heart" size={15} color={risk.color} />
@@ -1604,11 +1651,11 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   mobileGestureLayer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 20,
   },
   mobileBackpackOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 40,
     elevation: 40,
   },
@@ -1687,7 +1734,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(198,224,228,0.18)',
   },
   riskGlow: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     opacity: 0.35,
   },
   riskLabel: { fontFamily: 'monospace', fontSize: 11, fontWeight: '800', fontVariant: ['tabular-nums'] },
@@ -1746,7 +1793,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   cameraLayer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   fpColWide: {
     flex: 1.5,

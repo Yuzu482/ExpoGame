@@ -227,13 +227,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#0c0e14',
   },
   gl: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   noHit: {
     pointerEvents: 'none',
   },
   errorBox: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(40,0,0,0.85)',

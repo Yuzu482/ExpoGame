@@ -27,14 +27,14 @@ type Props = {
 };
 
 const TILE_LABEL: Partial<Record<BlockType, string>> = {
-  battle: '遭遇',
-  elite: '精英',
+  battle: "Encounter",
+  elite: "Elite",
   boss: 'Boss',
-  chest: '宝箱',
-  shop: '商店',
-  event: '事件',
-  exit: '出口',
-  entrance: '入口',
+  chest: "Chest",
+  shop: "Shop",
+  event: "Event",
+  exit: "Exit",
+  entrance: "Entrance",
 };
 
 function wallShade(depth: number, fog: number, side = false): string {
@@ -201,8 +201,7 @@ function LayerLabels({
         ]}
       >
         <Text style={[styles.depthMark, { opacity: 0.5 + (1 - fog) * 0.4 }]}>
-          {layer.depth}格 · 墙
-        </Text>
+          {layer.depth} tiles · Wall</Text>
       </View>
     );
   }
@@ -236,8 +235,7 @@ function LayerLabels({
             { opacity: Math.max(0.35, 0.9 - fog * 0.45) },
           ]}
         >
-          {layer.depth}格前
-        </Text>
+          {layer.depth} tiles ahead</Text>
       </View>
     );
   }
@@ -369,8 +367,7 @@ export function FirstPersonStage({ frame, height = 280 }: Props) {
 
       <View style={[styles.rangeHud, styles.noHit]}>
         <Text style={styles.rangeHudText}>
-          视野 {frame.layers.length}/{frame.maxDepth} 格
-        </Text>
+          View {frame.layers.length}/{frame.maxDepth}  tiles</Text>
       </View>
     </View>
   );

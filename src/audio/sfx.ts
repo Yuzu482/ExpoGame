@@ -1,5 +1,5 @@
-import { Audio } from 'expo-av';
-import { Platform } from 'react-native';
+import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
+import { ensureAudioMode } from './mode';
 
 export type SfxId =
   | 'uiClick'
@@ -27,40 +27,49 @@ const SOURCES: Record<SfxId, number> = {
   hit: require('../../assets/sfx/hit.mp3'),
 };
 
-let audioModeReady = false;
-
-async function ensureAudioMode() {
-  if (audioModeReady || Platform.OS === 'web') return;
-  try {
-    await Audio.setAudioModeAsync({
-      playsInSilentModeIOS: true,
-      staysActiveInBackground: false,
-      shouldDuckAndroid: true,
-    });
-    audioModeReady = true;
-  } catch {
-    // Audio is optional; gameplay must continue when the device rejects it.
+/** Play a short one-shot effect. Failures are intentionally non-fatal. */
+let audioActive = true;
+let generation = 0;
+const releases = new Set<() => void>();
+export function setSfxActive(active: boolean) {
+  if (audioActive === active) return;
+  audioActive = active;
+  if (!active) {
+    generation += 1;
+    for (const release of [...releases]) release();
   }
 }
 
-/** Play a short one-shot effect. Failures are intentionally non-fatal. */
 export async function playSfx(id: SfxId, volume = 0.62) {
+  if (!audioActive) return null;
+  const requestedGeneration = generation;
+  let sound: AudioPlayer | null = null;
+  let subscription: { remove(): void } | undefined;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    releases.delete(release);
+    if (timeout) clearTimeout(timeout);
+    subscription?.remove();
+    try { sound?.remove(); } catch { /* Already released. */ }
+  };
   try {
     await ensureAudioMode();
-    const result = await Audio.Sound.createAsync(SOURCES[id], {
-      shouldPlay: true,
-      volume,
+    if (!audioActive || requestedGeneration !== generation) return null;
+    sound = createAudioPlayer(SOURCES[id], { updateInterval: 100 });
+    releases.add(release);
+    sound.volume = volume;
+    subscription = sound.addListener('playbackStatusUpdate', (status) => {
+      if (status.didJustFinish || status.playbackState === 'error') release();
     });
-    const sound = result.sound;
-    let released = false;
-    sound.setOnPlaybackStatusUpdate((status) => {
-      if (!released && status.isLoaded && status.didJustFinish) {
-        released = true;
-        void sound.unloadAsync().catch(() => undefined);
-      }
-    });
+    // Also reclaim an interrupted/failed clip that never emits completion.
+    timeout = setTimeout(release, 30_000);
+    sound.play();
     return sound;
   } catch {
+    release();
     return null;
   }
 }

@@ -3,21 +3,21 @@
  * Keep these values deliberately low-chroma so a modal reads as part of the
  * first-person world instead of becoming a bright app-like dialog.
  */
+import { materials } from './materials';
+
 export const eventSurface = {
-  // Stitch tactical dashboard palette: cool navy surfaces, neutral ink,
-  // with gold reserved for rewards/costs and cyan for event state.
-  panel: 'rgba(8, 16, 24, 0.78)',
-  panelRaised: '#182b3b',
-  panelInset: 'rgba(10, 24, 36, 0.72)',
-  backdrop: 'rgba(12, 14, 20, 0.80)',
-  ink: '#f5f5f5',
-  inkMuted: 'rgba(245, 245, 245, 0.65)',
-  inkFaint: 'rgba(245, 245, 245, 0.42)',
-  rune: '#e8d5a3',
+  panel: materials.stone,
+  panelRaised: materials.stoneRaised,
+  panelInset: materials.stoneInset,
+  backdrop: 'rgba(25, 24, 19, 0.86)',
+  ink: materials.paper,
+  inkMuted: 'rgba(238, 227, 206, 0.72)',
+  inkFaint: 'rgba(238, 227, 206, 0.56)',
+  rune: materials.gold,
   runeDim: 'rgba(216, 197, 148, 0.70)',
   hairline: 'rgba(245, 245, 245, 0.15)',
-  primary: '#57a6e7',
-  event: '#45c2d9',
+  primary: materials.copper,
+  event: materials.gold,
   reward: '#f0c53f',
   danger: '#e8a0a0',
   success: '#9dcea8',

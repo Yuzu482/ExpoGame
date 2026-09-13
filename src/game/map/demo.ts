@@ -80,7 +80,7 @@ const BLOCKS = parseLayout(LAYOUT, WIDTH, HEIGHT);
 
 export const DEMO_MAP: MapData = {
   id: 'demo',
-  name: 'Demo 一层',
+  name: "Ruins · Floor 1",
   width: WIDTH,
   height: HEIGHT,
   spawn: { x: 1, y: 1 }, // on entrance

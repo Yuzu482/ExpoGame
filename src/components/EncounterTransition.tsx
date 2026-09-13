@@ -124,7 +124,7 @@ export function EncounterTransition({ cameraTurn, onComplete }: Props) {
 
 const styles = StyleSheet.create({
   root: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 100,
     backgroundColor: 'rgba(8,10,12,0.12)',
   },

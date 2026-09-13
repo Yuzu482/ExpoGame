@@ -6,6 +6,7 @@
  */
 
 import { StatusBar } from 'expo-status-bar';
+import { AppLifecycleBridge } from './components/AppLifecycleBridge';
 import { PropsWithChildren } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -32,6 +33,7 @@ export function AppProviders({ children }: PropsWithChildren) {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <PaperProvider theme={paperTheme}>
+          <AppLifecycleBridge />
           <StatusBar style="auto" />
           {children}
         </PaperProvider>

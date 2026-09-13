@@ -1,8 +1,8 @@
+import { deckCapacityForLevel } from '../../player/progression';
 import { createBattleEncounter } from '../session';
 import { startGridDuel, type GridDuelSession } from '../grid';
 import type { InMapStatus } from '../../player/status/inMapStatus';
 import type { Rng } from '../../settlement/rollSettlement';
-import { ensureSpellFieldAvailability } from '../../cards/ensureSpellField';
 
 export type BeginDuelResult =
   | { ok: true; status: InMapStatus }
@@ -29,7 +29,7 @@ export function beginDuel(
     return { ok: false, status, reason: 'not_awaiting_battle' };
   }
 
-  const ready = ensureSpellFieldAvailability(status);
+  const ready = status;
 
   const encounter =
     ready.phase.kind === 'resolving'
@@ -49,6 +49,8 @@ export function beginDuel(
       drawCount: ready.duelRules?.drawCount,
     },
     rng,
+    ready.maxHealth,
+    { deckCapacity: deckCapacityForLevel(ready.level), bonusMaxMana: ready.maxMana },
   );
   if (!duel) {
     return {
@@ -93,6 +95,8 @@ export function attachDuelOnEnter(
       drawCount: status.duelRules?.drawCount,
     },
     rng,
+    status.maxHealth,
+    { deckCapacity: deckCapacityForLevel(status.level), bonusMaxMana: status.maxMana },
   );
   if (!duel) {
     return {

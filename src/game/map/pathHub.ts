@@ -35,7 +35,7 @@ const BLOCKS: BlockType[] = [
 
 export const PATH_HUB_MAP: MapData = {
   id: 'path_hub',
-  name: '外域通路',
+  name: "Crossroads",
   width: 5,
   height: 5,
   spawn: { x: 2, y: 2 },

@@ -138,13 +138,13 @@ export function CornerIconButton({ label, icon, onActivate, circle = false }: Pr
     width:
       COLLAPSED_SIZE + (expandedWidth - COLLAPSED_SIZE) * expand.value,
     height: COLLAPSED_SIZE,
-    borderColor: `${circle ? 'rgba(25,25,39,' : 'rgba(245,245,245,'}${interpolate(
+    borderColor: `${circle ? 'rgba(200,173,118,' : 'rgba(238,227,206,'}${interpolate(
       expand.value,
       [0, 1],
       circle ? [0.14, 0.3] : [0.18, 0.34],
       Extrapolation.CLAMP,
     )})`,
-    backgroundColor: `${circle ? 'rgba(25,25,39,' : 'rgba(245,245,245,'}${interpolate(
+    backgroundColor: `${circle ? 'rgba(48,45,37,' : 'rgba(238,227,206,'}${interpolate(
       expand.value,
       [0, 1],
       circle ? [0.92, 0.98] : [0, 0.06],

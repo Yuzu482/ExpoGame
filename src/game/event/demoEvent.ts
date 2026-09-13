@@ -26,25 +26,25 @@ export type MapScriptEvent = {
 /** Demo floor event for tile `v` */
 export const DEMO_MAP_EVENT: MapScriptEvent = {
   id: 'demo_wayside_shrine',
-  title: '路边残祠',
-  body: '风里有人低语。你可以留下供品、伸手去摸石台，或者当作什么都没看见。',
+  title: "Roadside Shrine",
+  body: "A broken altar stands beside the path. Something stirs beneath the stone.",
   choices: [
     {
       id: 'offer',
-      label: '留下供品',
-      hint: '-8G，换一张忆念体',
+      label: "Offer 8G",
+      hint: "8G → 1 card",
       effect: { money: -8, addMemento: 'memento_iron' },
     },
     {
       id: 'touch',
-      label: '触碰石台',
-      hint: '+12 XP，-10 HP',
+      label: "Touch altar",
+      hint: '+12 XP, -10 HP',
       effect: { experience: 12, health: -10 },
     },
     {
       id: 'leave',
-      label: '转身离开',
-      hint: '无事发生',
+      label: "Walk away",
+      hint: "No effect",
       effect: {},
     },
   ],

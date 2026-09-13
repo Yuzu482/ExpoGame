@@ -3,6 +3,7 @@ import {
   Alert,
   Animated,
   PanResponder,
+  ScrollView,
   Pressable,
   StyleSheet,
   Text,
@@ -81,7 +82,7 @@ function SlotRow({ slotId, meta, onSelect, onCreate, onDelete }: SlotRowProps) {
          onPress={onDelete}
          accessibilityRole="button"
          accessibilityLabel={`Delete ${slotId} save`}
-         accessibilityHint="Deletes this saved expedition after confirmation"
+         accessibilityHint="Delete this save after confirmation"
          accessibilityState={{ disabled: false }}
        >
           <Text style={styles.deleteIcon}>×</Text>
@@ -107,7 +108,7 @@ function SlotRow({ slotId, meta, onSelect, onCreate, onDelete }: SlotRowProps) {
             </Text>
           </View>
           <View style={styles.slotCopy}>
-            <Text style={styles.slotTitle}>{meta ? 'PRIMARY RECORD' : 'EMPTY SLOT'}</Text>
+            <Text style={styles.slotTitle}>{meta ? 'Saved run' : 'Empty slot'}</Text>
             {meta ? (
               <>
                 <Text style={styles.slotDetail}>{meta.mapName ?? meta.mapId}</Text>
@@ -116,7 +117,7 @@ function SlotRow({ slotId, meta, onSelect, onCreate, onDelete }: SlotRowProps) {
                 </Text>
               </>
             ) : (
-              <Text style={styles.slotMeta}>Available for a future expedition</Text>
+              <Text style={styles.slotMeta}>Start a new run here</Text>
             )}
           </View>
           {!meta ? <Text style={styles.newSlotHint}>NEW</Text> : null}
@@ -158,7 +159,7 @@ export function SavesScreen() {
   const confirmDelete = (slotId: SaveSlotId) => {
     Alert.alert(
       'Delete this record?',
-      'This expedition will be permanently removed from this slot.',
+      'Delete this saved run? This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -187,15 +188,17 @@ export function SavesScreen() {
           {
             paddingTop: insets.top + 18,
             paddingBottom: insets.bottom + 24,
+            paddingLeft: insets.left + 24,
+            paddingRight: insets.right + 24,
           },
         ]}
       >
         <MenuHeader kicker="SAVE SELECT" onBack={() => setLeavingMenu(true)} />
 
-        <View style={styles.center}>
-          <Text style={styles.title}>Choose a record</Text>
+        <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={styles.center}>
+          <Text style={styles.title}>Choose a save</Text>
           <Text style={styles.subtitle}>
-            Tap a record to select it. Swipe left to manage a saved expedition.
+            Tap to select. Swipe left to delete.
           </Text>
           <View style={styles.slots}>
             {SAVE_SLOT_IDS.map((slotId) => (
@@ -209,7 +212,7 @@ export function SavesScreen() {
               />
             ))}
           </View>
-        </View>
+        </ScrollView>
       </View>
     </View></MenuTransition>
   );
@@ -224,7 +227,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingHorizontal: 20,
   },
-  center: { flex: 1, justifyContent: 'center', gap: 12 },
+  center: { flexGrow: 1, justifyContent: 'center', gap: 12, paddingTop: 24, paddingBottom: 12 },
   title: { color: eventSurface.ink, fontFamily: 'serif', fontSize: 34, fontWeight: '900' },
   subtitle: { color: eventSurface.inkMuted, fontSize: 12, lineHeight: 18 },
   slots: { gap: 10, marginTop: 8 },

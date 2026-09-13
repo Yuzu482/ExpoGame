@@ -1,3 +1,5 @@
+import { IconStat } from './GameIcon';
+import { SafeModalFrame } from './SafeModalFrame';
 import { useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -63,12 +65,12 @@ function LockHatch() {
 function resultSummary(choice: EventChoice) {
   const { effect } = choice;
   const effects: string[] = [];
-  if (effect.money) effects.push(`金钱 ${effect.money > 0 ? '+' : ''}${effect.money}`);
-  if (effect.experience) effects.push(`经验 ${effect.experience > 0 ? '+' : ''}${effect.experience}`);
-  if (effect.health) effects.push(`生命 ${effect.health > 0 ? '+' : ''}${effect.health}`);
-  if (effect.addMemento) effects.push('获得忆念体');
-  if (effect.addItem) effects.push('获得道具');
-  return effects.length > 0 ? effects.join('  ·  ') : '无事发生';
+  if (effect.money) effects.push(`Gold ${effect.money > 0 ? '+' : ''}${effect.money}`);
+  if (effect.experience) effects.push(`XP ${effect.experience > 0 ? '+' : ''}${effect.experience}`);
+  if (effect.health) effects.push(`HP ${effect.health > 0 ? '+' : ''}${effect.health}`);
+  if (effect.addMemento) effects.push("Gain a card");
+  if (effect.addItem) effects.push("Gain an item");
+  return effects.length > 0 ? effects.join('  ·  ') : "No effect";
 }
 
 function ChoiceRow({
@@ -95,7 +97,7 @@ function ChoiceRow({
       disabled={locked || !enabled}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityHint={locked ? '当前选项不可用' : '首次点按聚焦，再次点按确认选择'}
+      accessibilityHint={locked ? "Unavailable" : "Tap to inspect, then tap again to choose"}
       accessibilityState={{ disabled: locked || !enabled, selected }}
     >
       {locked ? <LockHatch /> : null}
@@ -259,7 +261,8 @@ export function EventPanel({ visible, event, money, onChoose, notice }: Props) {
   };
 
   const fillSize = Math.max(Math.hypot(viewport.width, viewport.height) * 2, 1200);
-  const compact = viewport.width > 0 && (viewport.width < 760 || viewport.height < 560);
+  const compact = viewport.width > 0 && (viewport.width < 620 && viewport.height > viewport.width);
+  const narrow = viewport.width > 0 && viewport.width < 700;
   // Mirrors Stitch's py-[40vh] wheel spacing while keeping the first
   // available action on the visual centerline in the landscape layout.
   const wheelInset = Math.max(32, Math.min(320, viewport.height * 0.35));
@@ -288,7 +291,7 @@ export function EventPanel({ visible, event, money, onChoose, notice }: Props) {
 
   return (
     <Modal visible={visible} transparent animationType="none" supportedOrientations={['landscape-left', 'landscape-right']} onRequestClose={() => undefined}>
-      <View ref={rootRef} style={styles.backdrop} onLayout={({ nativeEvent: { layout } }) => setViewport({ width: layout.width, height: layout.height })}>
+      <SafeModalFrame style={styles.backdrop} scroll={false}><View ref={rootRef} style={{ flex: 1, minHeight: 0 }} onLayout={({ nativeEvent: { layout } }) => setViewport({ width: layout.width, height: layout.height })}>
         <Image source={require('../assets/textures/Rock057.png')} style={styles.backgroundTexture} blurRadius={18} resizeMode="cover" />
         <LinearGradient
           colors={['rgba(5,10,16,0.62)', 'rgba(8,16,24,0.78)', 'rgba(4,7,12,0.90)']}
@@ -299,38 +302,37 @@ export function EventPanel({ visible, event, money, onChoose, notice }: Props) {
         <Animated.View style={[styles.dock, compact && styles.dockCompact, { opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }]}> 
           <View style={[styles.panel, compact && styles.panelCompact]}>
             <Image source={require('../assets/textures/Rock057.png')} style={styles.panelTexture} resizeMode="cover" />
-            <LinearGradient colors={['rgba(18,37,53,0.78)', 'rgba(8,16,24,0.94)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFillObject} />
+            <LinearGradient colors={['rgba(18,37,53,0.78)', 'rgba(8,16,24,0.94)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
             <CornerMark corner="tr" />
             <CornerMark corner="br" />
             <View style={[styles.screenContent, compact && styles.screenContentCompact]}>
-              <View style={[styles.eventContent, compact && styles.eventContentCompact]}>
+              <ScrollView style={{ flex: 1, minWidth: 0 }} contentContainerStyle={[styles.eventContent, compact && styles.eventContentCompact, !compact && { paddingHorizontal: 20, paddingVertical: 16 }]}>
                 <View style={styles.eventContentInner}>
                   <View style={[styles.artFrame, compact && styles.artFrameCompact]}>
                     <Image source={require('../assets/textures/Rock057.png')} style={styles.artTexture} resizeMode="cover" />
-                    <LinearGradient colors={['rgba(12,24,36,0.08)', 'rgba(8,16,24,0.82)']} style={StyleSheet.absoluteFillObject} />
+                    <LinearGradient colors={['rgba(12,24,36,0.08)', 'rgba(8,16,24,0.82)']} style={StyleSheet.absoluteFill} />
                     <View style={styles.artScanline} />
                   </View>
-                  <View style={styles.eventHeading}>
-                    <View style={styles.headingCopy}>
+                  <View style={[styles.eventHeading, narrow && { flexDirection: 'column', gap: 8, marginTop: 12 }]}>
+                    <View style={[styles.headingCopy, narrow && { flex: 0, width: '100%' }]}>
                       <View style={styles.titleLine}>
                         <Ionicons name="sparkles-outline" size={18} color={GOLD} />
-                        <Text style={[styles.title, compact && styles.titleCompact]} numberOfLines={2}>{event.title}</Text>
+                        <Text style={[styles.title, { flexShrink: 1 }, narrow && styles.titleCompact]} numberOfLines={2}>{event.title}</Text>
                       </View>
-                      <Text style={styles.rewardLine} numberOfLines={2}>{displayChoice?.hint ?? '收益与代价由选择决定'}</Text>
+                      <Text style={styles.rewardLine} numberOfLines={2}>{displayChoice?.hint ?? "Inspect a choice to see its effects"}</Text>
                     </View>
                     <View style={styles.moneyChip}>
-                      <Text style={styles.ledgerLabel}>持有金钱</Text>
-                      <Text style={styles.ledgerValue}>{String(money).padStart(3, '0')}</Text>
+                      <IconStat icon="gold" label="Gold" value={money} />
                     </View>
                   </View>
                   <Text style={[styles.body, compact && styles.bodyCompact]}>{event.body}</Text>
                 </View>
-              </View>
-              <View style={[styles.tacticalDrawer, compact && styles.tacticalDrawerCompact]}>
+              </ScrollView>
+              <View style={[styles.tacticalDrawer, !compact && { width: Math.min(360, Math.max(240, viewport.width * 0.46)), borderTopLeftRadius: 24, borderBottomLeftRadius: 24 }, compact && styles.tacticalDrawerCompact]}>
                 <View style={styles.drawerEdge} />
                 <View style={styles.drawerHeader}>
-                  <Text style={styles.sectionLabel}>应对方式</Text>
-                  <Text style={styles.sectionHint}>{phase === 'idle' ? '选择一项继续' : '结果处理中'}</Text>
+                  <Text style={styles.sectionLabel}>Choose</Text>
+                  <Text style={styles.sectionHint}>{phase === 'idle' ? "Tap an option" : "Resolving…"}</Text>
                 </View>
                 <ScrollView
                   ref={optionsScrollRef}
@@ -339,7 +341,7 @@ export function EventPanel({ visible, event, money, onChoose, notice }: Props) {
                   showsVerticalScrollIndicator={false}
                   snapToInterval={wheelRowStep}
                   decelerationRate="fast"
-                  accessibilityHint="上下滑动切换可用选项"
+                  accessibilityHint="Swipe up or down to browse choices"
                   onMomentumScrollEnd={({ nativeEvent }) => {
                     if (phase !== 'idle') return;
                     const wheelHeight = Math.max(0, viewport.height - (compact ? 70 : 88));
@@ -390,39 +392,39 @@ export function EventPanel({ visible, event, money, onChoose, notice }: Props) {
           <View pointerEvents="none" style={styles.transitionStage}>
             <Animated.View style={[styles.sphere, { opacity: sphereOpacity, transform: [{ translateX: sphereX }, { translateY: sphereY }, { scale: sphereScale }] }]} />
             <Animated.View style={[styles.fill, fillStyle, { opacity: fillOpacity, transform: [{ scale: fillScale }] }]}>
-              <Image source={require('../assets/textures/Rock057.png')} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-              <LinearGradient colors={['rgba(69,194,217,0.98)', 'rgba(87,166,231,0.96)', 'rgba(8,16,24,0.97)']} locations={[0, 0.58, 1]} start={{ x: 0.18, y: 0.14 }} end={{ x: 0.88, y: 0.92 }} style={StyleSheet.absoluteFillObject} />
+              <Image source={require('../assets/textures/Rock057.png')} style={StyleSheet.absoluteFill} resizeMode="cover" />
+              <LinearGradient colors={['rgba(69,194,217,0.98)', 'rgba(87,166,231,0.96)', 'rgba(8,16,24,0.97)']} locations={[0, 0.58, 1]} start={{ x: 0.18, y: 0.14 }} end={{ x: 0.88, y: 0.92 }} style={StyleSheet.absoluteFill} />
             </Animated.View>
             <Animated.View style={[styles.resultCard, { opacity: resultOpacity }]}> 
-              <Text style={styles.resultKicker}>行动结果</Text>
+              <Text style={styles.resultKicker}>Result</Text>
               <Text style={styles.resultTitle}>{activeChoice.label}</Text>
               <Text style={styles.resultEffect}>{resultSummary(activeChoice)}</Text>
             </Animated.View>
           </View>
         ) : null}
-      </View>
+      </View></SafeModalFrame>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', overflow: 'hidden', backgroundColor: 'rgba(7,13,22,0.84)' },
-  backgroundTexture: { ...StyleSheet.absoluteFillObject, opacity: 0.16, transform: [{ scale: 1.08 }] },
-  backgroundWash: { ...StyleSheet.absoluteFillObject },
-  panelTexture: { ...StyleSheet.absoluteFillObject, opacity: 0.05 },
+  backgroundTexture: { ...StyleSheet.absoluteFill, opacity: 0.16, transform: [{ scale: 1.08 }] },
+  backgroundWash: { ...StyleSheet.absoluteFill },
+  panelTexture: { ...StyleSheet.absoluteFill, opacity: 0.05 },
   dock: { width: '100%', height: '100%', maxWidth: 1200, justifyContent: 'center' },
   dockCompact: { width: '100%', height: '100%' },
   panel: { position: 'relative', overflow: 'hidden', width: '100%', height: '100%', minHeight: 0, borderWidth: 1, borderColor: 'rgba(245,245,245,0.18)', borderRadius: 12, backgroundColor: 'rgba(8,16,24,0.78)', shadowColor: '#000', shadowOpacity: 0.48, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 16 },
   panelCompact: { borderRadius: 0 },
   screenContent: { flex: 1, flexDirection: 'row', minHeight: 0, zIndex: 1 },
   screenContentCompact: { flexDirection: 'column' },
-  eventContent: { flex: 1, minWidth: 0, justifyContent: 'center', paddingHorizontal: 48, paddingVertical: 32 },
+  eventContent: { flexGrow: 1, minWidth: 0, justifyContent: 'center', paddingHorizontal: 48, paddingVertical: 32 },
   eventContentCompact: { flex: 1, paddingHorizontal: 20, paddingTop: 28, paddingBottom: 250, justifyContent: 'flex-start' },
   eventContentInner: { width: '100%', maxWidth: 600, alignSelf: 'center' },
   artFrame: { width: '100%', aspectRatio: 21 / 9, minHeight: 120, overflow: 'hidden', borderRadius: 12, borderWidth: 1, borderColor: 'rgba(245,245,245,0.15)', backgroundColor: '#0e0e0e', shadowColor: '#000', shadowOpacity: 0.55, shadowRadius: 22, shadowOffset: { width: 0, height: 10 }, elevation: 10 },
   artFrameCompact: { aspectRatio: 4 / 3, maxHeight: 190 },
-  artTexture: { ...StyleSheet.absoluteFillObject, opacity: 0.84 },
-  artScanline: { ...StyleSheet.absoluteFillObject, opacity: 0.22, borderTopWidth: 1, borderTopColor: 'rgba(232,213,163,0.24)', borderBottomWidth: 1, borderBottomColor: 'rgba(232,213,163,0.14)' },
+  artTexture: { ...StyleSheet.absoluteFill, opacity: 0.84 },
+  artScanline: { ...StyleSheet.absoluteFill, opacity: 0.22, borderTopWidth: 1, borderTopColor: 'rgba(232,213,163,0.24)', borderBottomWidth: 1, borderBottomColor: 'rgba(232,213,163,0.14)' },
   eventHeading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 18, marginTop: 22 },
   headingCopy: { flex: 1, minWidth: 0 },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -468,7 +470,7 @@ const styles = StyleSheet.create({
   lockIcon: { marginLeft: 4 },
   dimText: { color: 'rgba(245,245,245,0.4)' },
   notice: { color: '#e8a0a0', fontSize: 12, marginTop: 10 },
-  transitionStage: { ...StyleSheet.absoluteFillObject, zIndex: 30, elevation: 30, overflow: 'hidden' },
+  transitionStage: { ...StyleSheet.absoluteFill, zIndex: 30, elevation: 30, overflow: 'hidden' },
   sphere: { position: 'absolute', width: SPHERE_SIZE, height: SPHERE_SIZE, borderRadius: SPHERE_SIZE / 2, backgroundColor: EVENT_CYAN, shadowColor: EVENT_CYAN, shadowOpacity: 0.72, shadowRadius: 18, shadowOffset: { width: 0, height: 0 }, elevation: 16 },
   fill: { position: 'absolute', overflow: 'hidden' },
   resultCard: { position: 'absolute', left: 24, right: 24, top: '50%', transform: [{ translateY: -54 }], alignItems: 'center' },

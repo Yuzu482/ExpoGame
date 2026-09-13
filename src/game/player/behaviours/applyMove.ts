@@ -358,7 +358,7 @@ export function resolveEvent(
       status.phase.event === 'fatigue_battle' &&
       settlement.outcome === 'win'
     ) {
-      const previousPursuits = Math.max(0, (next.fatiguePursuitCount ?? 0) - 1);
+      const previousPursuits = status.phase.fatiguePreviousPursuits ?? Math.max(0, (next.fatiguePursuitCount ?? 0) - 1);
       const recovery = fatigueRecovery(next.maxStamina, previousPursuits);
       next = {
         ...next,

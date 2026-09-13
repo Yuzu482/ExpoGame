@@ -1,9 +1,17 @@
+import { GameIcon, IconStat } from './GameIcon';
+import { BattleResourceHistory } from './BattleResourceHistory';
+import { changeText, type ResourceEvent } from '../game/battle/grid/resourceFeedback';
+import { describeBeastEffects } from '../game/memento/defs';
+import { MonsterSkillActions } from './MonsterSkillActions';
+import type { GridCommand } from '../game/battle/grid/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { battleLayout } from '../platform/battleLayout';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   Animated as RNAnimated,
   Easing,
   Platform,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -28,6 +36,7 @@ import {
   chainBonusMultiplier,
   formatIntent,
   getGridCardKit,
+  gridPlacementError,
   intentDealsDamage,
   isMonsterActivated,
   neighborCell,
@@ -38,11 +47,10 @@ import {
   type HandCard,
 } from '../game/battle/grid';
 import { cardKindLabel, getCard } from '../game/cards/registry';
-import { getItem, stackBackpack } from '../game/items/defs';
+import { getItem } from '../game/items/defs';
 import { colors } from '../theme/colors';
 import { triggerHaptic } from '../platform/haptics';
 import {
-  isCompactLandscapeViewport,
   isPhoneLandscapeViewport,
 } from '../platform/mobileLayout';
 import {
@@ -51,21 +59,29 @@ import {
 } from './BattleArenaStage';
 import { DraggableBattleCard } from './DraggableBattleCard';
 import { CardLinkEdges } from './CardLinkEdges';
+import { CardFace } from './CardFace';
+import { cardVisual, cardWidthForHeight } from '../theme/cards';
+import { materials } from '../theme/materials';
 import { InventoryPanel } from './InventoryPanel';
+import { getEffect } from '../game/memento/effects/library';
 
 type Props = {
   visible: boolean;
   session: GridDuelSession;
   backpack: string[];
   stamina: number;
+  maxStamina: number;
   notice?: string | null;
-  onPlace: (handInstanceId: string, cell: number) => void;
+  resourceEvents?: ResourceEvent[];
+  onPlace: (handInstanceId: string, cell: number, faceDown?: boolean) => void;
+  onFlip: (cell: number) => void;
+  onMonsterSkill: (command: GridCommand) => void;
   onRotate: (cell: number) => void;
   onOpenHand: (handInstanceId: string) => void;
-  onFollowHand: (handInstanceId: string) => void;
   onFollowCell: (cell: number) => void;
   onPassChain: () => void;
   onEndTurn: () => void;
+  onResolveEffect: (effectId: string, accept: boolean) => void;
   onDiscard: (handInstanceId: string) => void;
   onUseItem: (itemId: string) => void;
   onClearField?: () => void;
@@ -88,32 +104,54 @@ export function GridDuelPanel({
   session,
   backpack,
   stamina,
+  maxStamina,
   notice,
+  resourceEvents = [],
   onPlace,
+  onFlip,
+  onMonsterSkill,
   onRotate,
   onOpenHand,
-  onFollowHand,
   onFollowCell,
   onPassChain,
   onEndTurn,
+  onResolveEffect,
   onDiscard,
   onUseItem,
   onClearField,
 }: Props) {
+  const [resourcePulse, setResourcePulse] = useState<ResourceEvent | null>(null);
+  const latestResourceEvent = resourceEvents[0];
+  useEffect(() => {
+    setResourcePulse(latestResourceEvent ?? null);
+    const timer = setTimeout(() => setResourcePulse(null), 6000);
+    return () => clearTimeout(timer);
+  }, [latestResourceEvent]);
+  const deltaBadge = (label: string) => {
+    const change = resourcePulse?.changes.find(item => item.label === label);
+    return change ? <Text style={{ fontSize: 9, color: change.delta > 0 ? '#385f30' : '#973f2a', fontWeight: '700' }}>{change.delta > 0 ? '+' : ''}{change.delta}</Text> : null;
+  };
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  const [regionHeights, setRegionHeights] = useState({ header: 72, enemy: 72, hp: 32, footer: 52, selection: 44, chain: 80 });
+  const measureRegion = (key: keyof typeof regionHeights, value: number) => {
+    const rounded = Math.ceil(value);
+    setRegionHeights(previous => previous[key] === rounded ? previous : { ...previous, [key]: rounded });
+  };
+  const [placeFaceDown, setPlaceFaceDown] = useState(false);
   const [selectedHandInstanceId, setSelectedHandInstanceId] = useState<string | null>(null);
   const [selectedCell, setSelectedCell] = useState<number | null>(null);
   const [draggingHandInstanceId, setDraggingHandInstanceId] = useState<string | null>(null);
   const [dragOverCell, setDragOverCell] = useState<number | null>(null);
   const [fieldDragOver, setFieldDragOver] = useState(false);
-  const [fieldDetailOpen, setFieldDetailOpen] = useState(false);
   const [showMultiplierDetails, setShowMultiplierDetails] = useState(false);
   const [battleBagOpen, setBattleBagOpen] = useState(false);
   const [contextLog, setContextLog] = useState<GridLogLine[]>([]);
   // Keep the battlefield readable by default. The full hand is an intentional
-  // interaction state: tap the compact entry to expand it, then drag a card.
+  // interaction state: open the hand, choose a card, then use the clear board.
   const [handExpanded, setHandExpanded] = useState(false);
+  const [inspectBoard, setInspectBoard] = useState(false);
+  const [detailCardId, setDetailCardId] = useState<string | null>(null);
   const [arenaCell, setArenaCell] = useState<number | null>(null);
   const [cameraBusy, setCameraBusy] = useState(false);
   const [entryComplete, setEntryComplete] = useState(false);
@@ -125,6 +163,7 @@ export function GridDuelPanel({
   const entryProgress = useRef(new RNAnimated.Value(0)).current;
   const handRecedeProgress = useRef(new RNAnimated.Value(0)).current;
   const handEntranceValues = useRef(new Map<string, RNAnimated.Value>()).current;
+  const handEntranceAnimations = useRef(new Map<string, RNAnimated.CompositeAnimation>()).current;
   const previousHandKeys = useRef<string[]>([]);
 
   const compact = height < 740 || width < 380;
@@ -132,7 +171,10 @@ export function GridDuelPanel({
   // iPhone 17 Pro Max landscape is a wide, short viewport. Use the aspect
   // ratio so iOS display scaling and other modern phones behave consistently.
   const phoneLandscape = isPhoneLandscapeViewport(width, height);
-  const shortLandscape = isCompactLandscapeViewport(width, height);
+  const landscapeLayout = width > height;
+  const safeHeight = height - (insets.top + 8) - (insets.bottom + 8);
+  // Phone cards always use the compact presentation within the floating rail.
+  const shortLandscape = phoneLandscape;
   const selectedHandIndex = selectedHandInstanceId == null
     ? -1
     : session.hand.findIndex((card) => card.instanceId === selectedHandInstanceId);
@@ -152,37 +194,23 @@ export function GridDuelPanel({
   // Keep the DOM-owned surface stable on Web; native platforms retain the
   // mount/layout animations (iOS also avoids the GL transition overlap).
   const enableMountAnimations = Platform.OS !== 'ios' && Platform.OS !== 'web';
-  // Reserve the same physical lower zone used by the hand tray. This keeps
-  // the arena above the action controls on short landscape screens instead
-  // of letting the absolute tray cover the board.
+  // Hand height controls only its floating overlay, never the battlefield.
   const landscapeHandHeight = phoneLandscape
-      ? handTrayCollapsed
-      ? 56
-      : handTrayMinimized
-        // The active source card stays legible while the rest of the hand
-        // retreats; the rail still leaves the 3x3 board usable.
-        ? Math.min(142, Math.max(136, Math.floor(height * 0.34)))
-        : shortLandscape
-          ? Math.min(420, Math.max(360, Math.floor(height * 0.42)))
-          : Math.min(440, Math.max(360, Math.floor(height * 0.46)))
+    ? handTrayCollapsed ? 56 : 132
     : 0;
-  const landscapeArenaTopReserve = phoneLandscape
-    ? shortLandscape ? 70 : 104
-    : 0;
-  const landscapeActionReserve = phoneLandscape
-    ? Math.min(168, Math.max(148, Math.round(width * 0.24)))
-    : 0;
-  const handSafeArea = phoneLandscape
-    ? landscapeHandHeight
-    : height < 620
-      ? 164
-      : 0;
-  const cellSize = phoneLandscape
-    ? Math.min(76, Math.max(50, Math.floor((height - landscapeArenaTopReserve - handSafeArea) / 3)))
-    : Math.min(wide ? 124 : 104, Math.max(60, Math.floor((Math.min(width - 96, height - handSafeArea) - 12) / 3)));
-  const handCardW = phoneLandscape
-    ? Math.min(132, Math.max(104, Math.floor((width - 156) / 5)))
-    : Math.min(156, Math.max(112, Math.floor((width - 48) / 4)));
+  const safeWidth = width - (insets.left + 10) - (insets.right + 10);
+  const regions = battleLayout(safeWidth, safeHeight, regionHeights.header, regionHeights.enemy);
+  const landscapeActionReserve = landscapeLayout ? regions.right : 220;
+  const handOverlayHeight = phoneLandscape ? landscapeHandHeight : handExpanded ? 240 : 72;
+  const handSafeArea = landscapeLayout ? 0 : handOverlayHeight;
+  const arenaBounds = regions.arena;
+  const rightFooterHeight = session.pendingChain ? regionHeights.chain : regionHeights.footer + (selectedHand != null ? regionHeights.selection + regions.gap : 0);
+  const sideMaxHeight = Math.max(0, safeHeight - regions.top - rightFooterHeight - regions.gap);
+  const cellSize = landscapeLayout
+    ? regions.cellSize
+    : Math.min(104, Math.max(60, Math.floor((Math.min(width - 96, height - handSafeArea) - 12) / 3)));
+  const handCardH = phoneLandscape ? 112 : cardVisual.height;
+  const handCardW = cardWidthForHeight(handCardH);
   const gridGap = 6;
   // The hit surface has no visual padding. The visible arena's map canvas
   // uses the same 3x3 content box, so both coordinate systems share origin.
@@ -232,6 +260,7 @@ export function GridDuelPanel({
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
+    return () => handRecedeProgress.stopAnimation();
   }, [draggingHand, handRecedeProgress]);
 
   useEffect(() => {
@@ -260,7 +289,7 @@ export function GridDuelPanel({
       if (!oldKeys.has(key)) {
         value.stopAnimation();
         value.setValue(0);
-        RNAnimated.sequence([
+        const animation = RNAnimated.sequence([
           RNAnimated.delay(index * 65),
           RNAnimated.timing(value, {
             toValue: 1,
@@ -268,34 +297,40 @@ export function GridDuelPanel({
             easing: Easing.out(Easing.back(1.05)),
             useNativeDriver,
           }),
-        ]).start();
+        ]);
+        handEntranceAnimations.set(key, animation);
+        animation.start(() => handEntranceAnimations.delete(key));
       }
     });
     handEntranceValues.forEach((value, key) => {
       if (!activeKeys.has(key)) {
+        handEntranceAnimations.get(key)?.stop();
+        handEntranceAnimations.delete(key);
         value.stopAnimation();
         handEntranceValues.delete(key);
       }
     });
     previousHandKeys.current = handKeys;
-  }, [handEntranceValues, handKeys]);
+  }, [handEntranceValues, handEntranceAnimations, handKeys]);
+
+  useEffect(() => () => {
+    handEntranceAnimations.forEach(animation => animation.stop());
+    handEntranceAnimations.clear();
+    handEntranceValues.forEach(value => value.stopAnimation());
+  }, [handEntranceAnimations, handEntranceValues]);
 
   const pending = session.pendingChain;
-  const placesLeft = session.rules.placeLimit - session.placesThisTurn;
+  const effectOffer = session.pendingEffect;
+  const offeredEffect = effectOffer ? getEffect(effectOffer.effectId) : undefined;
+  const detailKit = detailCardId ? getGridCardKit(detailCardId) : undefined;
+  const detailCard = detailCardId ? getCard(detailCardId) : undefined;
+  const placesLeft = session.rules.placeLimit + (session.bonusPlacesThisTurn ?? 0) - session.placesThisTurn;
   const recent = useMemo(() => session.log.slice(-3), [session.log]);
   useEffect(() => {
     setContextLog(recent);
     const timer = setTimeout(() => setContextLog([]), 3200);
     return () => clearTimeout(timer);
   }, [recent]);
-  const healItems = stackBackpack(backpack).filter(
-    (row) => (row.def.effect.health ?? 0) > 0,
-  );
-  const canItems =
-    !pending &&
-    session.phase === 'main' &&
-    (session.itemsUsedThisTurn ?? 0) < 1 &&
-    healItems.length > 0;
   const canUseBattleItem = (itemId: string) => {
     const item = getItem(itemId);
     return (
@@ -357,8 +392,7 @@ export function GridDuelPanel({
       session.phase === 'main' &&
       !pending &&
       cell != null &&
-      !session.grid[cell] &&
-      ['unit', 'spell'].includes(getGridCardKit(session.hand[index]?.cardId ?? '')?.role ?? '');
+      gridPlacementError(session, session.hand[index]?.instanceId ?? '', cell) == null;
     const kit = getGridCardKit(session.hand[index]?.cardId ?? '');
     const fieldFrame = fieldFrameRef.current;
     const fieldTarget = fieldFrame.width > 0 && x >= fieldFrame.x && x <= fieldFrame.x + fieldFrame.width && y >= fieldFrame.y && y <= fieldFrame.y + fieldFrame.height;
@@ -367,7 +401,8 @@ export function GridDuelPanel({
     if (canDrop && cell != null) {
       void tapHaptic('medium');
       const handInstanceId = session.hand[index]?.instanceId;
-      if (handInstanceId) onPlace(handInstanceId, cell);
+      if (handInstanceId) onPlace(handInstanceId, cell, placeFaceDown && kit?.role === 'unit');
+      setPlaceFaceDown(false);
     } else if (canDropField) {
       void tapHaptic('medium');
       const handInstanceId = session.hand[index]?.instanceId;
@@ -435,19 +470,19 @@ export function GridDuelPanel({
   const selectedField = selectedKit?.role === 'field';
   const fieldCanPlay = session.phase === 'main' && !pending && selectedField && !!selectedKit?.canOpen && (session.mana ?? 1) >= (selectedKit?.manaCost ?? 1);
 
-  // Keep the DRPG exploration camera visible while the hand is open or a card
-  // is merely selected. Switch to the tactical projection only for the
-  // active drag gesture, then return immediately after drop/cancel.
-  const tacticalViewActive = draggingHand != null;
+  // Keep the mobile board actionable; desktop can inspect the formation.
+  // Dragging and pending chain placement also require the tactical projection.
+  const tacticalViewActive = phoneLandscape || inspectBoard || selectedHand != null || draggingHand != null || !!pending;
+  const boardInteractive = tacticalViewActive && !effectOffer;
 
   const hint =
     session.phase === 'discard'
-      ? '手牌超限，点选手牌弃置'
+      ? "Hand full. Tap cards to discard."
         : pending
-          ? `连锁 CL${pending.links.length} — 点击高亮格/手牌接链`
+          ? `Chain CL${pending.links.length} · Tap a highlighted monster to link`
           : placingUnit
-          ? '长按拖动单位卡 · 虚拟场地出现后松开部署'
-          : '结束回合后自动检查箭头连接';
+          ? "Tap a highlighted slot to deploy."
+          : "Linked monsters act when you end your turn.";
 
   const playerHpRatio = Math.max(
     0,
@@ -474,14 +509,11 @@ export function GridDuelPanel({
         name: link.label,
         arrow: link.linked ? 'LINK' : 'OPEN',
       }))
-    : session.grid
-        .filter((unit): unit is NonNullable<typeof unit> => unit != null)
-        .slice(0, 3)
-        .map((unit) => ({
-          name: unit.name,
-          arrow: unit.arrows[0] ? ARROW_GLYPH[unit.arrows[0]] : '·',
-        }));
-  const chainTier = Math.min(3, Math.max(1, chainPreview.length));
+    : maxDamagePreview.links.map((link) => ({
+        name: link.label,
+        arrow: `Slot ${link.cell + 1}`,
+      }));
+  const chainTier = chainPreview.length;
   const multiplierDetails = pending
     ? pending.links.map((link) => ({
         name: link.label,
@@ -505,6 +537,35 @@ export function GridDuelPanel({
     ? pending.links.reduce((sum, link) => sum + link.damage, 0)
     : maxDamagePreview.maxDamage;
 
+  const arenaStage = (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.arenaLayer,
+
+          ]}
+        >
+          <BattleArenaStage
+            cameraMode={phoneLandscape || tacticalViewActive ? 'tactical' : 'first_person'}
+            cellSize={cellSize}
+            phoneLandscape={landscapeLayout}
+            bottomSafeArea={landscapeLayout ? 0 : handSafeArea}
+            activeCell={arenaCell}
+            placementActive={selectedHand != null && (placingUnit || placingSpell)}
+            placementCells={selectedHand == null ? [] : session.grid.flatMap((_, cell) => gridPlacementError(session, session.hand[selectedHand].instanceId, cell) == null ? [cell] : [])}
+            fieldDropActive={draggingHand != null && selectedField}
+            fieldDropOver={fieldDragOver && fieldCanPlay}
+            fieldActivationKey={session.activeField?.cardId ?? null}
+            grid={session.grid}
+            onCameraBusyChange={setCameraBusy}
+            onArenaFrameChange={(frame: BattleArenaFrame) => {
+              gridFrameRef.current = frame;
+              fieldFrameRef.current = frame;
+            }}
+          />
+        </View>
+  );
+
   return (
     <Portal>
       {visible ? (
@@ -517,62 +578,36 @@ export function GridDuelPanel({
             transform: [{ translateY: entryLift }, { scale: entryScale }],
           },
           {
-            paddingTop: Math.max(insets.top, 8),
-            paddingBottom: Math.max(insets.bottom, 8),
-            paddingLeft: Math.max(insets.left, 10),
-            paddingRight: Math.max(insets.right, 10),
+            paddingTop: (insets.top + 8),
+            paddingBottom: (insets.bottom + 8),
+            paddingLeft: (insets.left + 10),
+            paddingRight: (insets.right + 10),
           },
         ]}
       >
-        <View
-          pointerEvents="none"
-          style={[
-            styles.arenaLayer,
-            phoneLandscape && styles.arenaLayerPhone,
-            phoneLandscape && {
-              top: landscapeArenaTopReserve,
-              right: landscapeActionReserve,
-              bottom: landscapeHandHeight,
-            },
-          ]}
-        >
-          <BattleArenaStage
-            cameraMode={phoneLandscape || tacticalViewActive ? 'tactical' : 'first_person'}
-            cellSize={cellSize}
-            phoneLandscape={phoneLandscape}
-            bottomSafeArea={phoneLandscape ? 0 : handSafeArea}
-            activeCell={arenaCell}
-            placementActive={draggingHand != null && (selectedKit?.role === 'unit' || selectedKit?.role === 'spell')}
-            fieldDropActive={draggingHand != null && selectedField}
-            fieldDropOver={fieldDragOver && fieldCanPlay}
-            fieldActivationKey={session.activeField?.cardId ?? null}
-            grid={session.grid}
-            onCameraBusyChange={setCameraBusy}
-            onArenaFrameChange={(frame: BattleArenaFrame) => {
-              gridFrameRef.current = frame;
-              fieldFrameRef.current = frame;
-            }}
-          />
-        </View>
+        {!landscapeLayout && arenaStage}
         <Animated.View
           style={[
             styles.sheet,
             compact && styles.sheetCompact,
+            landscapeLayout && styles.sheetLandscape,
             phoneLandscape && styles.sheetPhoneLandscape,
             { maxHeight: height - insets.top - insets.bottom },
           ]}
           entering={enableMountAnimations ? SlideInDown.duration(420) : undefined}
           layout={enableMountAnimations ? Layout.springify().damping(18) : undefined}
         >
-            <View style={[styles.header, compact && styles.headerCompact, phoneLandscape && styles.headerPhoneLandscape, draggingHand != null && styles.placementQuiet]}>
+            <View onLayout={event => measureRegion('header', event.nativeEvent.layout.height)} style={[styles.header, compact && styles.headerCompact, landscapeLayout && styles.headerPhoneLandscape, landscapeLayout && { width: regions.headerWidth }, draggingHand != null && styles.placementQuiet]}>
+            <ScrollView style={landscapeLayout ? { maxHeight: regions.headerMaxHeight } : undefined} contentContainerStyle={{ gap: 4 }}>
             <View style={styles.headerTop}>
               <View style={styles.titleLockup}>
-                <Text style={styles.title}>战斗</Text>
+                <Text style={styles.title}>Battle</Text>
               </View>
               <View style={styles.headerActions}>
+                <BattleResourceHistory events={resourceEvents} log={session.log} />
                 <View style={styles.phaseChip}>
                   <Text style={styles.turnPhase}>
-                    回合 {session.turn} · {phaseLabel(session.phase)}
+                    Turn {session.turn} · {phaseLabel(session.phase)}
                   </Text>
                 </View>
                 <Pressable
@@ -583,7 +618,7 @@ export function GridDuelPanel({
                     setBattleBagOpen(true);
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={`打开战斗背包，${backpack.length} 件物品`}
+                  accessibilityLabel={`Open battle bag, ${backpack.length} items`}
                   accessibilityState={{ disabled: draggingHand != null }}
                 >
                   <Ionicons name="briefcase-outline" size={15} color="#f4e8d7" />
@@ -592,61 +627,68 @@ export function GridDuelPanel({
               </View>
             </View>
             <View style={styles.commandStrip}>
-              <View style={styles.commandStat}>
+              <View style={styles.commandStat} accessible accessibilityLabel={`Deploy: ${Math.max(0, placesLeft)}`}>
                 <Ionicons name="add-circle-outline" size={13} color="#9dcea8" />
-                <Text style={styles.commandLabel}>部署</Text>
-                <Text style={styles.commandValue}>{Math.max(0, placesLeft)}</Text>
+
+                <Text style={styles.commandValue}>{Math.max(0, placesLeft)}</Text>{deltaBadge("Deploy")}
               </View>
               <View style={styles.commandDivider} />
-              <View style={styles.commandStat}>
+              <View style={styles.commandStat} accessible accessibilityLabel={`Hand: ${session.hand.length}/${session.rules.handLimit}`}>
                 <Ionicons name="albums-outline" size={13} color="#c6e0e4" />
-                <Text style={styles.commandLabel}>手牌</Text>
-                <Text style={styles.commandValue}>{session.hand.length}/{session.rules.handLimit}</Text>
+
+                <Text style={styles.commandValue}>{session.hand.length}/{session.rules.handLimit}</Text>{deltaBadge("Hand")}
               </View>
               <View style={styles.commandDivider} />
-              <View style={styles.commandStat}>
+              <View style={styles.commandStat} accessible accessibilityLabel={`Mana: ${session.mana ?? 1}/${session.maxMana ?? 3}`}>
                 <Ionicons name="flash" size={13} color="#b7c89a" />
-                <Text style={styles.commandLabel}>能量</Text>
-                <Text style={styles.commandValue}>{session.mana ?? 1}/{session.maxMana ?? 3}</Text>
+
+                <Text style={styles.commandValue}>{session.mana ?? 1}/{session.maxMana ?? 3}</Text>{deltaBadge("Mana")}
               </View>
               <View style={styles.commandDivider} />
-              <View style={styles.commandStat}>
+              <View style={styles.commandStat} accessible accessibilityLabel={`Deck: ${session.deck.length}`}>
                 <Ionicons name="layers-outline" size={13} color="#9aa8ad" />
-                <Text style={styles.commandLabel}>牌库</Text>
-                <Text style={styles.commandValue}>{session.deck.length}</Text>
+
+                <Text style={styles.commandValue}>{session.deck.length}</Text>{deltaBadge("Deck")}
               </View>
             </View>
+            {resourcePulse ? <Text accessibilityLiveRegion="polite" style={{ color: '#daceb0', fontSize: 10, lineHeight: 14 }} numberOfLines={1}>
+              {resourcePulse.source}: {resourcePulse.changes.length ? resourcePulse.changes.map(changeText).join(' · ') : "No resource change"}
+            </Text> : null}
             {session.phase === 'discard' || pending ? (
               <Text style={[styles.hint, phoneLandscape && styles.phoneHidden]} numberOfLines={1}>
                 {hint}
               </Text>
             ) : null}
+            </ScrollView>
             {session.activeField ? (
               <View
-                style={[styles.fieldSlot, styles.fieldSlotFilled, fieldDragOver && fieldCanPlay && styles.fieldSlotActive]}
+                style={[styles.fieldSlot, styles.fieldSlotFilled, landscapeLayout && { position: 'absolute', top: regions.top + regionHeights.hp + regions.gap, left: 0, width: regions.left }, fieldDragOver && fieldCanPlay && styles.fieldSlotActive]}
               >
-              <Pressable style={styles.fieldStatusRow} onPress={() => setFieldDetailOpen((open) => !open)}>
-                <Text style={styles.fieldStatus} numberOfLines={fieldDetailOpen ? 2 : 1}>
-                  场地 · {session.activeField.name} · {session.activeField.text}
-                </Text>
-                {onClearField ? (
-                  <Pressable onPress={onClearField} style={styles.fieldClearButton}>
-                    <Text style={styles.fieldClearText}>清除</Text>
-                  </Pressable>
-                ) : null}
+              <Pressable
+                style={styles.fieldStatusRow}
+                onPress={() => setDetailCardId(session.activeField!.cardId)}
+                accessibilityRole="button"
+                accessibilityLabel={`Inspect field: ${session.activeField.name}`}
+              >
+                <Text style={styles.fieldStatus} numberOfLines={2}>Field · {session.activeField.name}</Text>
               </Pressable>
+              {onClearField ? (
+                <Pressable onPress={onClearField} style={styles.fieldClearButton} accessibilityRole="button" accessibilityLabel="Remove active field">
+                  <Text style={styles.fieldClearText}>Remove</Text>
+                </Pressable>
+              ) : null}
               </View>
             ) : (
               <View
                 style={[styles.fieldSlot, styles.fieldSlotEmpty, styles.fieldSlotHidden]}
               >
                 <Ionicons name="sparkles-outline" size={14} color={fieldCanPlay ? '#d4e6a8' : '#89918e'} />
-                <Text style={styles.fieldSlotLabel}>{fieldCanPlay ? '拖到这里 · 场地' : '场地槽 · 主阶段 / 1 法力'}</Text>
+                <Text style={styles.fieldSlotLabel}>{fieldCanPlay ? "Drop field here" : "Field · Main phase / 1 Mana"}</Text>
               </View>
             )}
           </View>
 
-          <View style={[styles.enemyFocus, phoneLandscape && styles.enemyFocusPhone, draggingHand != null && styles.placementQuiet]}>
+          <ScrollView onLayout={event => measureRegion('enemy', event.nativeEvent.layout.height)} contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }} style={[styles.enemyFocus, landscapeLayout && styles.enemyFocusPhone, { alignItems: undefined, justifyContent: undefined, flexDirection: undefined }, landscapeLayout && { width: regions.enemyWidth, maxWidth: undefined, maxHeight: regions.headerMaxHeight }, draggingHand != null && styles.placementQuiet]}>
             <View style={styles.enemyFocusIdentity}>
               <View>
                 <Text style={styles.enemyFocusName} numberOfLines={1}>
@@ -664,7 +706,7 @@ export function GridDuelPanel({
                 style={styles.enemyFocusMeter}
               />
               <View
-                style={[styles.enemyFocusIntent, intentDealsDamage(session.intent) && styles.intentUrgent]}
+                style={[styles.enemyFocusIntent, intentDealsDamage(session.intent) && styles.enemyFocusIntentUrgent]}
                 accessibilityRole="text"
                 accessibilityLabel={`Enemy next action: ${formatIntent(session.intent, session.enemyAtkBonus)}`}
               >
@@ -672,27 +714,112 @@ export function GridDuelPanel({
                   <Ionicons
                     name={intentDealsDamage(session.intent) ? 'warning' : 'eye-outline'}
                     size={12}
-                    color={intentDealsDamage(session.intent) ? '#f0a39b' : colors.inkMuted}
+                    color="#ffe2c8"
                   />
-                  <Text style={styles.enemyFocusIntentLabel}>下一行动</Text>
+                  {!phoneLandscape && <Text style={styles.enemyFocusIntentLabel}>Next action</Text>}
                 </View>
                 <Text style={styles.enemyFocusIntentValue}>
                   {formatIntent(session.intent, session.enemyAtkBonus)}
                 </Text>
               </View>
             </View>
-          </View>
+          </ScrollView>
 
-          <View
-            style={[styles.chainPreviewPanel, phoneLandscape && styles.chainPreviewPanelPhone]}
+            {/* Quick Action Bar for Selected Grid Cell */}
+            {tacticalViewActive && selectedCell != null &&
+            session.grid[selectedCell] &&
+            session.phase === 'main' &&
+            !pending ? (
+              <ScrollView style={[styles.quickBar, landscapeLayout && { position: 'absolute', zIndex: 9, top: regions.top, right: 0, width: landscapeActionReserve, maxHeight: sideMaxHeight }]} contentContainerStyle={{ paddingBottom: 8 }}>
+                <Text style={styles.quickTitle} numberOfLines={2}>
+                  Selected: {session.grid[selectedCell]?.name} (slot {selectedCell + 1})
+                </Text>
+                <View style={styles.quickBtns}>
+                  {session.grid[selectedCell]?.role !== 'spell' ? <Pressable
+                    style={styles.quickBtn}
+                    onPress={() => {
+                      void tapHaptic();
+                      if (session.grid[selectedCell]?.faceDown) onFlip(selectedCell);
+                      else onRotate(selectedCell);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${session.grid[selectedCell]?.faceDown ? "Flip" : "Rotate"}${session.grid[selectedCell]?.name ?? "selected slot"}`}
+                    accessibilityHint="Rotate the selected monster"
+                    accessibilityState={{ busy: cameraBusy }}
+                  >
+                    <Text style={styles.quickBtnText}>{session.grid[selectedCell]?.faceDown ? "Flip" : "Rotate ↻"}</Text>
+                  </Pressable> : <Text style={styles.quickTitle}>Removed at turn end</Text>}
+                  <Pressable
+                    style={styles.quickBtnCancel}
+                    onPress={() => setSelectedCell(null)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Deselect slot"
+                    accessibilityHint="Clear the selected slot"
+                    accessibilityState={{ busy: cameraBusy }}
+                  >
+                    <Text style={styles.quickBtnCancelText}>Cancel</Text>
+                  </Pressable>
+                </View>
+                {!effectOffer ? <MonsterSkillActions key={`${session.grid[selectedCell]!.uid}-${session.turn}`} session={session} cell={selectedCell} onCommand={onMonsterSkill} /> : null}
+              </ScrollView>
+            ) : null}
+
+            <View onLayout={event => measureRegion('hp', event.nativeEvent.layout.height)} style={[styles.playerHp, landscapeLayout && { position: 'absolute', zIndex: 7, left: 0, top: regions.top, width: regions.left, marginTop: 0 }]}>
+              <View style={styles.hpIconBadge}>
+                <Ionicons name="heart" size={14} color="#c6e0e4" />
+              </View>
+              <View style={styles.playerHpVisual}>
+                <Text style={styles.hpValue}>{session.playerLp}</Text>
+                <Text style={styles.hpMax}>/ {session.playerLpMax}</Text>
+              </View>
+              {session.playerBlock > 0 ? (
+                <View style={styles.blockBadge}>
+                  <Ionicons name="shield" size={12} color="#e8d5a3" />
+                  <Text style={styles.blockValue}>{session.playerBlock}</Text>
+                </View>
+              ) : null}
+            </View>
+
+            {pending ? (
+              <Animated.View
+                onLayout={event => measureRegion('chain', event.nativeEvent.layout.height)}
+                style={[styles.chainBox, landscapeLayout && { position: 'absolute', zIndex: 10, right: 0, bottom: 0, width: landscapeActionReserve }]}
+              entering={enableMountAnimations ? FadeInDown.duration(360) : undefined}
+              >
+                <Text style={styles.chainTitle}>
+                  Chain{' '}
+                  {pending.links
+                    .map((l) => `CL${l.depth}${l.linked ? '↑' : ''}`)
+                    .join(' → ')}
+                </Text>
+                <Pressable
+                  style={styles.passBtn}
+                  onPress={() => {
+                    void tapHaptic();
+                    onPassChain();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pass chain"
+                  accessibilityHint="Stop adding links and resolve the chain"
+                  accessibilityState={{ busy: cameraBusy }}
+                >
+                  <Text style={styles.passText}>Pass chain</Text>
+                </Pressable>
+              </Animated.View>
+            ) : null}
+
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            style={[styles.chainPreviewPanel, landscapeLayout && { top: regions.top, right: 0, width: landscapeActionReserve, maxHeight: sideMaxHeight, display: tacticalViewActive && selectedCell != null && session.phase === 'main' && !pending ? 'none' : 'flex' }, phoneLandscape && styles.chainPreviewPanelPhone]}
           >
-            <Text style={styles.chainPreviewKicker}>CHAIN PREVIEW</Text>
+            <Text style={styles.chainPreviewKicker}>{pending ? "Chain" : "Best chain"}</Text>
             <View style={styles.chainPreviewHeadline}>
-              <Text style={styles.chainPreviewTier}>TIER {chainTier}</Text>
+              <IconStat icon="link" label="Links" value={chainTier} color="#56633f" size={18} />
               <Pressable
                 onPress={() => setShowMultiplierDetails((value) => !value)}
                 accessibilityRole="button"
-                accessibilityLabel="查看连锁倍率详情"
+                accessibilityLabel="Inspect chain multipliers and tiers"
                 accessibilityState={{ expanded: showMultiplierDetails }}
                 style={styles.chainPreviewMultiplierButton}
               >
@@ -720,13 +847,13 @@ export function GridDuelPanel({
                 </View>
               ))
             ) : (
-              <Text style={styles.chainPreviewEmpty}>Deploy a unit to preview the chain</Text>
+              <Text style={styles.chainPreviewEmpty}>No links</Text>
             )}
-            <View style={styles.chainPreviewDamage}>
-              <Text style={styles.chainPreviewDamageLabel}>EST. DAMAGE</Text>
+            <View style={styles.chainPreviewDamage} accessible accessibilityLabel={`Base damage: ${estimatedDamage}`}>
+              <GameIcon name="attack" size={16} color="#8c491a" />
               <Text style={styles.chainPreviewDamageValue}>{estimatedDamage}</Text>
             </View>
-          </View>
+          </ScrollView>
 
           <View style={[styles.battleLayout, wide && styles.battleLayoutWide, phoneLandscape && styles.battleLayoutPhone]}>
           <View style={[styles.statusRail, wide && styles.statusRailWide, compact && styles.statusRailCompact, phoneLandscape && styles.statusRailPhone]}>
@@ -737,8 +864,8 @@ export function GridDuelPanel({
                     <Text style={styles.portraitText}>Z</Text>
                   </View>
                 <View>
-                  <Text style={styles.statusKicker}>PLAYER DASHBOARD</Text>
-                  <Text style={styles.statusName}>ZERO / 玩家单位</Text>
+                  <Text style={styles.statusKicker}>PLAYER</Text>
+                  <Text style={styles.statusName}>You</Text>
                 </View>
                 </View>
                 <Text style={styles.statusValue}>
@@ -747,7 +874,7 @@ export function GridDuelPanel({
               </View>
               <View style={styles.statusLabelRow}>
                 <Ionicons name="heart" size={13} color="#c6e0e4" />
-                <Text style={styles.statusLabel}>CORE INTEGRITY</Text>
+                <Text style={styles.statusLabel}>HP</Text>
               </View>
               <ProgressBar
                 progress={playerHpRatio}
@@ -766,7 +893,7 @@ export function GridDuelPanel({
                   <Text style={styles.statLabel}>{pending?.links.length ?? 0}</Text>
                 </View>
                 <Text style={styles.statusMeta}>
-                  法力 {session.mana ?? 1}/{session.maxMana ?? 3}
+                  Mana {session.mana ?? 1}/{session.maxMana ?? 3}
                 </Text>
                 <Text style={styles.statusMeta}>LINK {pending?.links.length ?? 0}</Text>
               </View>
@@ -784,7 +911,7 @@ export function GridDuelPanel({
                     <Text style={styles.portraitText}>E</Text>
                   </View>
                 <View>
-                  <Text style={styles.statusKicker}>ENEMY INTEL</Text>
+                  <Text style={styles.statusKicker}>ENEMY</Text>
                   <Text style={styles.statusName}>{session.enemyName}</Text>
                 </View>
                 </View>
@@ -792,14 +919,14 @@ export function GridDuelPanel({
                   {session.enemyHp}/{session.enemyMaxHp}
                 </Text>
               </View>
-              <Text style={styles.statusLabel}>CORE INTEGRITY</Text>
+              <Text style={styles.statusLabel}>HP</Text>
               <ProgressBar
                 progress={enemyHpRatio}
                 color="#c58d87"
                 style={styles.paperMeter}
               />
               <View style={[styles.intentBox, intentDealsDamage(session.intent) && styles.intentUrgent]}>
-                <Text style={styles.intentLabel}>NEXT TURN FORECAST</Text>
+                <Text style={styles.intentLabel}>NEXT ACTION</Text>
                 <Text style={styles.intentValue}>
                   {formatIntent(session.intent, session.enemyAtkBonus)}
                 </Text>
@@ -811,29 +938,26 @@ export function GridDuelPanel({
             style={[
               styles.board,
               compact && styles.boardCompact,
-              phoneLandscape && styles.boardPhone,
-              phoneLandscape && {
-                top: landscapeArenaTopReserve,
-                right: landscapeActionReserve,
-                bottom: landscapeHandHeight,
-              },
+              landscapeLayout && styles.boardPhone,
+              landscapeLayout && arenaBounds,
             ]}
             contentContainerStyle={[
               styles.boardContent,
-              phoneLandscape && styles.boardContentPhone,
+              landscapeLayout && styles.boardContentPhone,
             ]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
             <>
+                {landscapeLayout && arenaStage}
                 <Animated.View
                   ref={gridRef}
-                  pointerEvents={tacticalViewActive ? 'auto' : 'none'}
+                  pointerEvents={boardInteractive ? 'auto' : 'none'}
                   style={[
                     styles.gridWrap,
                     styles.gridWrapArena,
-                    phoneLandscape && styles.gridWrapPhone,
-                    phoneLandscape && {
+                    landscapeLayout && styles.gridWrapPhone,
+                    landscapeLayout && {
                       width: gridHitSize,
                       height: gridHitSize,
                       left: '50%',
@@ -841,7 +965,7 @@ export function GridDuelPanel({
                       marginLeft: -gridHitSize / 2,
                       marginTop: -gridHitSize / 2,
                     },
-                    !phoneLandscape && { width: gridHitSize },
+                    !landscapeLayout && { width: gridHitSize },
                   ]}
                   layout={
                     enableMountAnimations ? Layout.springify().damping(16) : undefined
@@ -859,7 +983,7 @@ export function GridDuelPanel({
                     return (
                       <Pressable
                         key={`c${i}`}
-                        disabled={!tacticalViewActive}
+                        disabled={!boardInteractive}
                         style={({ pressed }) => [
                           styles.cell,
                           styles.cellArena,
@@ -869,7 +993,7 @@ export function GridDuelPanel({
                           isSelected && styles.cellSelected,
                           follow && styles.cellFollow,
                           dragOverCell === i && styles.cellDragOver,
-                          (placingUnit || placingSpell) && !unit && styles.cellPlace,
+                          selectedHand != null && gridPlacementError(session, session.hand[selectedHand].instanceId, i) == null && styles.cellPlace,
                           pressed && styles.pressed,
                         ]}
                         onPress={() => {
@@ -878,42 +1002,47 @@ export function GridDuelPanel({
                             onFollowCell(i);
                             return;
                           }
-                          if (!unit && session.phase === 'main' && !pending && placesLeft > 0) {
+                          if (!unit && session.phase === 'main' && !pending) {
                             void tapHaptic();
-                            let targetHandIdx = selectedHand;
+                            const targetHandIdx = selectedHand;
                             if (targetHandIdx == null) {
-                              targetHandIdx = session.hand.findIndex(
-                                (card) => ['unit', 'spell'].includes(getGridCardKit(card.cardId)?.role ?? ''),
-                              );
+                              setHandExpanded(true);
+                              return;
                             }
                             if (targetHandIdx >= 0 && ['unit', 'spell'].includes(getGridCardKit(session.hand[targetHandIdx]?.cardId ?? '')?.role ?? '')) {
                               const handInstanceId = session.hand[targetHandIdx]?.instanceId;
-                              if (handInstanceId) onPlace(handInstanceId, i);
-                              setSelectedHandInstanceId(null);
+                              if (handInstanceId && gridPlacementError(session, handInstanceId, i) == null) {
+                                onPlace(handInstanceId, i, placeFaceDown && getGridCardKit(session.hand[targetHandIdx].cardId)?.role === 'unit');
+                                setPlaceFaceDown(false);
+                                setSelectedHandInstanceId(null);
+                                setHandExpanded(false);
+                              }
                             }
                             return;
                           }
                           if (unit && session.phase === 'main' && !pending) {
                             void tapHaptic();
                             setSelectedCell(selectedCell === i ? null : i);
+                            setSelectedHandInstanceId(null);
+                            setPlaceFaceDown(false);
                           }
                         }}
                         accessibilityRole="button"
                         accessibilityLabel={
                           unit
-                            ? `格子 ${i + 1}，${unit.name}，攻击 ${unit.atk}，防御 ${unit.def}`
-                            : `空格子 ${i + 1}${placingUnit ? '，可部署' : ''}`
+                            ? unit.role === 'spell' ? `Slot ${i + 1}, ${unit.name}, cast` : `Slot ${i + 1}, ${unit.name}${unit.faceDown ? ", face down" : ''}, ATK ${unit.atk}, DEF ${unit.def}`
+                            : `Empty slot ${i + 1}${selectedHand != null && gridPlacementError(session, session.hand[selectedHand].instanceId, i) == null ? getGridCardKit(session.hand[selectedHand].cardId)?.role === 'spell' ? ", can cast" : ", can deploy" : ''}`
                         }
                         accessibilityState={{
                           selected: isSelected,
-                          disabled: !tacticalViewActive,
+                          disabled: !boardInteractive,
                         }}
                       >
                         {!unit ? (
                           <View style={styles.emptyWrap}>
                             <Text style={styles.cellEmpty}>{i + 1}</Text>
-                            {placesLeft > 0 && !pending ? (
-                              <Text style={styles.cellEmptyHint}>点击放置</Text>
+                            {selectedHand != null && gridPlacementError(session, session.hand[selectedHand].instanceId, i) == null ? (
+                              <Text style={styles.cellEmptyHint}>{placingSpell ? 'Cast' : 'Place'}</Text>
                             ) : null}
                           </View>
                         ) : (
@@ -925,20 +1054,20 @@ export function GridDuelPanel({
                             }
                             style={styles.cellInner}
                           >
-                            <CardLinkEdges arrows={unit.arrows} activated={isMonsterActivated(session, i)} spentArrows={unit.spentArrows} emphasized={tacticalViewActive} />
+                            <CardLinkEdges arrows={unit.faceDown ? [] : unit.arrows} activated={isMonsterActivated(session, i)} spentArrows={unit.spentArrows} emphasized={tacticalViewActive} />
                             <Text style={styles.cellName} numberOfLines={1}>
                               {unit.name}
                             </Text>
                             <Text style={styles.cellStats}>
-                              {unit.atk}/{unit.def}
+                              {unit.role === 'spell' ? "Cast" : unit.faceDown ? `Set · DEF ${unit.def}` : `${unit.atk}/${unit.def}`}
                             </Text>
                             <Text style={styles.cellUses}>
-                              LINK {unit.chainUses ?? 0}/{unit.chainLimit ?? unit.arrows.length}
+                              {unit.role === 'spell' ? "Removed at turn end" : unit.faceDown ? "Tap to flip" : `LINK ${unit.chainUses ?? 0}/${unit.chainLimit ?? unit.arrows.length} · Refresh ${unit.refreshedTurn === session.turn ? "used" : "1"}`}
                             </Text>
-                            {isLinkedCell ? (
-                              <Text style={styles.cellLinkedBadge}>⚡连锁成立</Text>
+                            {unit.role === 'spell' || unit.faceDown ? null : isLinkedCell ? (
+                              <Text style={styles.cellLinkedBadge}>Linked</Text>
                             ) : unit.chainedThisTurn ? (
-                              <Text style={styles.cellUsed}>已连锁</Text>
+                              <Text style={styles.cellUsed}>Used</Text>
                             ) : null}
                           </Animated.View>
                         )}
@@ -949,117 +1078,10 @@ export function GridDuelPanel({
               ))}
               {draggingHand != null ? (
                 <Text style={styles.dragBanner}>
-                  拖动至虚拟场地节点释放 · 松开取消
-                </Text>
+                  Drop on a slot to deploy. Release elsewhere to cancel.</Text>
               ) : null}
                 </Animated.View>
             </>
-
-            {/* Quick Action Bar for Selected Grid Cell */}
-            {tacticalViewActive && selectedCell != null &&
-            session.grid[selectedCell] &&
-            session.phase === 'main' &&
-            !pending ? (
-              <View style={[styles.quickBar, phoneLandscape && styles.quickBarPhone]}>
-                <Text style={styles.quickTitle}>
-                  选中: {session.grid[selectedCell]?.name}（格 {selectedCell + 1}）
-                </Text>
-                <View style={styles.quickBtns}>
-                  <Pressable
-                    style={styles.quickBtn}
-                    onPress={() => {
-                      void tapHaptic();
-                      onRotate(selectedCell);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`旋转${session.grid[selectedCell]?.name ?? '选中格子'}`}
-                    accessibilityHint="旋转选中格子的方向"
-                    accessibilityState={{ busy: cameraBusy }}
-                  >
-                    <Text style={styles.quickBtnText}>旋转 ↻</Text>
-                  </Pressable>
-                  <Pressable
-                    style={styles.quickBtnCancel}
-                    onPress={() => setSelectedCell(null)}
-                    accessibilityRole="button"
-                    accessibilityLabel="取消选择格子"
-                    accessibilityHint="清除当前选中的格子"
-                    accessibilityState={{ busy: cameraBusy }}
-                  >
-                    <Text style={styles.quickBtnCancelText}>取消</Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : null}
-
-            <View style={[styles.playerHp, Platform.OS === 'web' && styles.playerHpWeb, phoneLandscape && styles.playerHpPhone]}>
-              <View style={styles.hpIconBadge}>
-                <Ionicons name="heart" size={14} color="#c6e0e4" />
-              </View>
-              <View style={styles.playerHpVisual}>
-                <Text style={styles.hpValue}>{session.playerLp}</Text>
-                <Text style={styles.hpMax}>/ {session.playerLpMax}</Text>
-              </View>
-              {session.playerBlock > 0 ? (
-                <View style={styles.blockBadge}>
-                  <Ionicons name="shield" size={12} color="#e8d5a3" />
-                  <Text style={styles.blockValue}>{session.playerBlock}</Text>
-                </View>
-              ) : null}
-            </View>
-
-            {pending ? (
-              <Animated.View
-                style={styles.chainBox}
-              entering={enableMountAnimations ? FadeInDown.duration(360) : undefined}
-              >
-                <Text style={styles.chainTitle}>
-                  连锁{' '}
-                  {pending.links
-                    .map((l) => `CL${l.depth}${l.linked ? '↑' : ''}`)
-                    .join(' → ')}
-                </Text>
-                <Pressable
-                  style={styles.passBtn}
-                  onPress={() => {
-                    void tapHaptic();
-                    onPassChain();
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="通过连锁"
-                  accessibilityHint="跳过当前连锁并继续战斗"
-                  accessibilityState={{ busy: cameraBusy }}
-                >
-                  <Text style={styles.passText}>通过连锁</Text>
-                </Pressable>
-              </Animated.View>
-            ) : null}
-
-            {canItems ? (
-              <View style={styles.itemRow}>
-                {healItems.map((row) => (
-                  <Pressable
-                    key={row.id}
-                    style={styles.itemBtn}
-                    onPress={() => {
-                      void tapHaptic();
-                      onUseItem(row.id);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`使用${row.def.name}`}
-                    accessibilityHint={`使用 1 个${row.def.name}，剩余 ${row.qty} 个`}
-                    accessibilityState={{ busy: cameraBusy }}
-                  >
-                    <Text style={styles.itemText}>
-                      {row.def.name}×{row.qty}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            ) : null}
-            {!pending && session.phase === 'main' && (session.itemsUsedThisTurn ?? 0) >= 1 ? (
-              <Text style={styles.itemLimitHint}>本道具已使用 · 下回合恢复</Text>
-            ) : null}
 
             {notice ? (
               <Animated.Text
@@ -1074,7 +1096,7 @@ export function GridDuelPanel({
           {contextLog.length > 0 ? (
             <Animated.View
               pointerEvents="none"
-              style={styles.contextFeedback}
+              style={[styles.contextFeedback, landscapeLayout && { top: regions.top + regionHeights.hp + regions.gap, bottom: undefined, left: 0, maxWidth: regions.left, maxHeight: Math.max(0, safeHeight - regions.top - regionHeights.hp - handOverlayHeight - regions.gap * 2), overflow: 'hidden', display: session.activeField ? 'none' : 'flex' }]}
               exiting={enableMountAnimations ? FadeOut.duration(300) : undefined}
             >
               {contextLog.map((line, i) => (
@@ -1099,7 +1121,7 @@ export function GridDuelPanel({
                       <Text style={styles.portraitText}>E</Text>
                     </View>
                     <View>
-                      <Text style={styles.statusKicker}>ENEMY INTEL</Text>
+                      <Text style={styles.statusKicker}>ENEMY</Text>
                       <Text style={styles.statusName}>{session.enemyName}</Text>
                     </View>
                   </View>
@@ -1107,14 +1129,14 @@ export function GridDuelPanel({
                     {session.enemyHp}/{session.enemyMaxHp}
                   </Text>
                 </View>
-                <Text style={styles.statusLabel}>CORE INTEGRITY</Text>
+                <Text style={styles.statusLabel}>HP</Text>
                 <ProgressBar
                   progress={enemyHpRatio}
                   color="#c58d87"
                   style={styles.paperMeter}
                 />
                 <View style={[styles.intentBox, intentDealsDamage(session.intent) && styles.intentUrgent]}>
-                  <Text style={styles.intentLabel}>NEXT TURN FORECAST</Text>
+                  <Text style={styles.intentLabel}>NEXT ACTION</Text>
                   <Text style={styles.intentValue}>
                     {formatIntent(session.intent, session.enemyAtkBonus)}
                   </Text>
@@ -1125,6 +1147,7 @@ export function GridDuelPanel({
           </View>
 
           <View
+            pointerEvents="box-none"
             style={[
               styles.handDock,
               compact && styles.handDockCompact,
@@ -1135,9 +1158,10 @@ export function GridDuelPanel({
                 height: landscapeHandHeight,
                 right: landscapeActionReserve,
                 paddingRight: 8,
-                bottom: Math.max(0, insets.bottom),
+                bottom: 0,
               },
               Platform.OS === 'web' && !phoneLandscape && styles.handDockWeb,
+              landscapeLayout && { position: 'absolute', left: 0, right: landscapeActionReserve, bottom: 0, maxWidth: '100%', overflow: 'visible' },
             ]}
           >
           {handExpanded ? (
@@ -1148,11 +1172,12 @@ export function GridDuelPanel({
               onPress={() => {
                 void tapHaptic();
                 setSelectedHandInstanceId(null);
+                setPlaceFaceDown(false);
                 setHandExpanded(false);
               }}
               accessibilityRole="button"
-              accessibilityLabel="收起手牌"
-              accessibilityHint="折友牌组并返回手牌摘要"
+              accessibilityLabel="Collapse hand"
+              accessibilityHint="Hide cards and return to the hand summary"
               accessibilityState={{
                 disabled: draggingHand != null,
                 expanded: true,
@@ -1160,23 +1185,27 @@ export function GridDuelPanel({
               }}
             >
               <Ionicons name="chevron-down" size={15} color="#d8e5c2" />
-              <Text style={styles.handCollapseText}>收起</Text>
+              <Text style={styles.handCollapseText}>Hide</Text>
             </Pressable>
             <View
+              pointerEvents="none"
               style={[styles.handTop, phoneLandscape && shortLandscape && styles.handTopShortLandscape]}
             >
               <View>
               <Text style={[styles.handSub, phoneLandscape && styles.handSubPhone]}>
-                  手牌 {session.hand.length}/{session.rules.handLimit}
-                  {selectedHand != null ? ` · 已选 #${selectedHand + 1}` : ''}
+                  Hand {session.hand.length}/{session.rules.handLimit}
+                  {selectedHand != null ? selectedField ? ' · Tap Play' : ' · Tap a lit slot' : ' · Choose a card'}
                 </Text>
               </View>
             </View>
             <Text style={styles.handLabel}>
-              手牌
-              {selectedHand != null ? ` · 已选 #${selectedHand + 1}` : ''}
+              Hand {selectedHand != null ? ` · Selected #${selectedHand + 1}` : ''}
             </Text>
             <ScrollView
+              // Web box-none forces immediate children back to auto, including
+              // ScrollView's generated content wrapper. Let card descendants
+              // opt back into hits instead; native keeps its box-none semantics.
+              pointerEvents={Platform.OS === 'web' ? 'none' : 'box-none'}
               style={[
                 Platform.OS === 'web' && styles.handScrollWeb,
                 phoneLandscape && styles.handScrollPhone,
@@ -1187,6 +1216,7 @@ export function GridDuelPanel({
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={[
                 styles.handRow,
+                { pointerEvents: Platform.OS === 'web' ? 'none' : 'box-none' },
                 Platform.OS === 'web' && styles.handRowWeb,
                 phoneLandscape && shortLandscape && styles.handRowPhone,
                 phoneLandscape && shortLandscape && styles.handRowShortLandscape,
@@ -1199,15 +1229,6 @@ export function GridDuelPanel({
                 const card = getCard(id);
                 const kit = getGridCardKit(id);
                 const isUnit = kit?.role === 'unit';
-                const canFollow =
-                  pending?.followHandInstanceIds.includes(handCard.instanceId) === true;
-                  const canOpenHand =
-                    !pending &&
-                    session.phase === 'main' &&
-                    !!kit &&
-                    kit.role !== 'field' &&
-                    kit.role !== 'unit' &&
-                    kit.canOpen;
                 const selected = selectedHandInstanceId === handCard.instanceId;
                 const cardReceding = handTrayMinimized && draggingHand !== i;
                 const cardMinimized = handTrayMinimized && draggingHand !== i;
@@ -1216,7 +1237,7 @@ export function GridDuelPanel({
                 return (
                   <RNAnimated.View
                     key={handKey(handCard)}
-                    pointerEvents={draggingHand != null && draggingHand !== i ? 'none' : 'auto'}
+                    pointerEvents={draggingHand != null && draggingHand !== i ? 'none' : 'box-none'}
                     style={[
                       styles.handCardSlot,
                       i > 0 && styles.handCardSlotOverlap,
@@ -1272,13 +1293,14 @@ export function GridDuelPanel({
                       compact && styles.handCardCompact,
                       phoneLandscape && styles.handCardPhone,
                       phoneLandscape && shortLandscape && styles.handCardShortLandscape,
+                      phoneLandscape && !handTrayMinimized && { height: landscapeHandHeight - 20, minHeight: 0 },
                       cardMinimized && styles.handCardShortLandscapeMinimized,
                       activeDragSource && styles.handCardDragSource,
-                      { width: handCardW },
-                       selected && styles.handSelected,
-                       canFollow && styles.handFollow,
-                       kit?.role === 'spell' && styles.handSpell,
-                        kit?.role === 'field' && styles.handField,
+                      activeDragSource && { height: Math.min(118, landscapeHandHeight - 20) },
+                      { width: handCardW, height: handCardH, minHeight: 0, padding: 0, borderWidth: 0, borderTopWidth: 0, backgroundColor: 'transparent' },
+
+
+
                         {
                           transform: [
                             {
@@ -1309,134 +1331,28 @@ export function GridDuelPanel({
                         onDiscard(handCard.instanceId);
                         return;
                       }
-                      if (canFollow) {
-                        void tapHaptic('medium');
-                        onFollowHand(handCard.instanceId);
-                        return;
-                      }
                       if (kit?.role === 'field') {
                         void tapHaptic();
+                        setSelectedCell(null);
                         setSelectedHandInstanceId(selected ? null : handCard.instanceId);
-                        return;
-                      }
-                      if (canOpenHand && kit?.role !== 'spell') {
-                        void tapHaptic('medium');
-                        onOpenHand(handCard.instanceId);
+                        setPlaceFaceDown(false);
+                        if (!selected) setHandExpanded(false);
                         return;
                       }
                       if ((isUnit || kit?.role === 'spell') && session.phase === 'main' && !pending) {
                         void tapHaptic();
+                        setSelectedCell(null);
                         setSelectedHandInstanceId(selected ? null : handCard.instanceId);
+                        setPlaceFaceDown(false);
+                        if (!selected) setHandExpanded(false);
                       }
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel={`${kit?.name ?? id}，${card ? cardKindLabel(card.kind) : '未知卡牌'}`}
+                    accessibilityLabel={`${kit?.name ?? id}, ${card ? cardKindLabel(card.kind) : "Unknown card"}`}
                     accessibilityState={{ selected }}
                   >
+                    <CardFace id={id} height={handCardH} selected={selected} />
                     {isUnit ? <CardLinkEdges arrows={kit!.arrows} variant="hand" /> : null}
-                    <View
-                      style={[
-                        styles.handTitleBar,
-                        phoneLandscape && (shortLandscape || activeDragSource) && styles.handTitleBarShortLandscape,
-                        cardMinimized && styles.handTitleBarMinimized,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.handName,
-                          kit?.role === 'spell' && styles.handNameSpell,
-                          kit?.role === 'field' && styles.handNameField,
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {kit?.name ?? id}
-                      </Text>
-                      <View style={styles.handAttributeBadge}>
-                        <Text style={styles.handAttributeText}>
-                          {kit?.role === 'unit' ? 'MEMORY' : kit?.role === 'spell' ? 'ARCANA' : 'FIELD'}
-                        </Text>
-                      </View>
-                    </View>
-                    <View
-                      style={[
-                        styles.handTypeLine,
-                        phoneLandscape && (shortLandscape || activeDragSource) && styles.handTypeLineShortLandscape,
-                        cardMinimized && styles.handTypeLineMinimized,
-                      ]}
-                    >
-                      <Text style={styles.handKind}>{card ? cardKindLabel(card.kind) : '?'}</Text>
-                      <Text style={styles.handRarity}>{kit?.role === 'unit' ? 'CREATURE' : kit?.role === 'spell' ? 'TACTIC' : 'AURA'}</Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.handArt,
-                        kit?.role === 'spell' && styles.handArtSpell,
-                        kit?.role === 'field' && styles.handArtField,
-                        phoneLandscape && (shortLandscape || activeDragSource) && styles.handArtShortLandscape,
-                        cardMinimized && styles.handArtMinimized,
-                      ]}
-                    >
-                      <Text style={styles.handArtGlyph}>
-                        {kit?.role === 'unit' ? '✦' : kit?.role === 'spell' ? '✧' : '◈'}
-                      </Text>
-                    </View>
-                    <Text
-                      style={[
-                        styles.handName,
-                        kit?.role === 'spell' && styles.handNameSpell,
-                        kit?.role === 'field' && styles.handNameField,
-                        phoneLandscape && (shortLandscape || activeDragSource) && styles.handNameSecondaryShortLandscape,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {kit?.name ?? id}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.handMeta,
-                        kit?.role === 'spell' && styles.handMetaSpell,
-                        kit?.role === 'field' && styles.handMetaField,
-                        phoneLandscape && (shortLandscape || activeDragSource) && styles.handMetaShortLandscape,
-                        cardMinimized && styles.handTextMinimized,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {isUnit ? `ATK ${kit!.atk}  ·  DEF ${kit!.def}  ·  LINK ${kit!.chainLimit ?? kit!.arrows.length}` : card && 'text' in card ? card.text : '—'}
-                    </Text>
-                    <View
-                      style={[
-                        styles.handStatsStrip,
-                        phoneLandscape && shortLandscape && styles.handStatsStripShortLandscape,
-                        (cardMinimized || activeDragSource) && styles.handTextMinimized,
-                      ]}
-                    >
-                      <Text style={styles.handStat}><Text style={styles.handStatLabel}>ATK </Text>{isUnit ? kit!.atk : '—'}</Text>
-                      <Text style={styles.handStat}><Text style={styles.handStatLabel}>DEF </Text>{isUnit ? kit!.def : '—'}</Text>
-                      <Text style={styles.handStat}><Text style={styles.handStatLabel}>LINK </Text>{kit?.chainLimit ?? 0}</Text>
-                    </View>
-                    <Text
-                      style={[
-                        styles.handRules,
-                        kit?.role === 'spell' && styles.handMetaSpell,
-                        kit?.role === 'field' && styles.handMetaField,
-                        phoneLandscape && shortLandscape && styles.handRulesShortLandscape,
-                        (cardMinimized || activeDragSource) && styles.handTextMinimized,
-                      ]}
-                      numberOfLines={2}
-                    >
-                      {card && 'text' in card ? card.text : isUnit ? 'Chain unit - arrows open adjacent links.' : 'No additional rules.'}
-                    </Text>
-                    {isUnit && placesLeft > 0 && !pending ? (
-                      <Text style={[styles.handHint, kit?.role === 'spell' && styles.handHintSpell, phoneLandscape && shortLandscape && styles.handHintShortLandscape, (cardMinimized || activeDragSource) && styles.handTextMinimized]}>
-                        {selected ? '已选 · 拖动部署' : '点击后拖动'}
-                      </Text>
-                    ) : null}
-                    {canOpenHand ? (
-                      <Text style={[styles.handHint, phoneLandscape && shortLandscape && styles.handHintShortLandscape, (cardMinimized || activeDragSource) && styles.handTextMinimized]}>使用</Text>
-                    ) : null}
-                    {canFollow ? (
-                      <Text style={[styles.handHint, phoneLandscape && shortLandscape && styles.handHintShortLandscape, (cardMinimized || activeDragSource) && styles.handTextMinimized]}>接连锁</Text>
-                    ) : null}
                   </Pressable>
                   </DraggableBattleCard>
                   </RNAnimated.View>
@@ -1446,57 +1362,75 @@ export function GridDuelPanel({
             </>
           ) : (
             <Pressable
-              style={({ pressed }) => [styles.handEntry, phoneLandscape && styles.handEntryPhone, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.handEntry, phoneLandscape && styles.handEntryPhone, landscapeLayout && { alignSelf: 'flex-start', maxWidth: regions.left }, pressed && styles.pressed]}
               onPress={() => {
                 void tapHaptic();
                 setHandExpanded(true);
               }}
               accessibilityRole="button"
-              accessibilityLabel={`展开手牌，${session.hand.length} 张`}
-              accessibilityHint="展开手牌以查看和操作卡牌"
+              accessibilityLabel={`Expand hand, ${session.hand.length} cards`}
+              accessibilityHint="Show hand cards"
               accessibilityState={{ expanded: false, busy: cameraBusy }}
             >
               <View style={styles.handEntryCopy}>
-                <Text style={styles.handEntryKicker}>手牌</Text>
+                <Text style={styles.handEntryKicker}>Hand</Text>
                 <Text style={styles.handEntryCount}>{session.hand.length}/{session.rules.handLimit}</Text>
               </View>
               <View style={styles.handEntryActionLockup}>
-                <Text style={styles.handEntryAction}>点击展开</Text>
+                <Text style={styles.handEntryAction}>Open</Text>
                 <Ionicons name="chevron-up" size={15} color="#d8e5c2" />
               </View>
             </Pressable>
           )}
           </View>
 
-          {session.phase !== 'discard' && !pending ? (
+          {!phoneLandscape && selectedHand == null && (
+            <Pressable style={styles.inspectBoardButton} onPress={() => setInspectBoard((value) => !value)} accessibilityRole="button" accessibilityLabel={inspectBoard ? "Return to battle view" : "Formation"}>
+              <Text style={styles.dialogButtonText}>{inspectBoard ? "Battle view" : "Formation"}</Text>
+            </Pressable>
+          )}
+          {selectedHand != null && draggingHand == null && (
+            <View onLayout={event => measureRegion('selection', event.nativeEvent.layout.height)} style={{ position: 'absolute', right: 0, width: landscapeActionReserve, bottom: regionHeights.footer + regions.gap, flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+              <Pressable style={[styles.dialogButton, { width: 44, minHeight: 44, paddingHorizontal: 0 }]} onPress={() => { setSelectedHandInstanceId(null); setPlaceFaceDown(false); }} accessibilityRole="button" accessibilityLabel="Cancel card selection"><GameIcon name="close" size={18} /></Pressable>
+              <Pressable style={[styles.dialogButton, { flex: 1, minWidth: 44, minHeight: 44, paddingHorizontal: 4 }]} onPress={() => setDetailCardId(session.hand[selectedHand].cardId)} accessibilityRole="button" accessibilityLabel="Inspect selected card"><Ionicons name="information-circle-outline" size={22} color="#ece0ca" /></Pressable>
+              {selectedField ? <Pressable style={[styles.dialogButton, { flex: 1, minHeight: 44, paddingHorizontal: 4 }, landscapeActionReserve < 160 && { flexBasis: '100%' }, !fieldCanPlay && styles.controlDisabled]} disabled={!fieldCanPlay} onPress={() => { onOpenHand(session.hand[selectedHand].instanceId); setSelectedHandInstanceId(null); setHandExpanded(false); }} accessibilityRole="button" accessibilityLabel="Play selected field"><Text style={styles.dialogButtonText}>Play</Text></Pressable> : null}
+              {getGridCardKit(session.hand[selectedHand].cardId)?.role === 'unit' && session.phase === 'main' && !pending && !effectOffer ? <Pressable style={[styles.dialogButton, { flex: 1, minHeight: 44, paddingHorizontal: 4, borderWidth: 1, borderColor: placeFaceDown ? '#d4b278' : 'transparent' }, landscapeActionReserve < 160 && { flexBasis: '100%' }]} onPress={() => setPlaceFaceDown(value => !value)} accessibilityRole="button" accessibilityLabel="Toggle face-down deployment" accessibilityState={{ selected: placeFaceDown }}><Text style={styles.dialogButtonText}>{placeFaceDown ? "Face down" : "Face up"}</Text></Pressable> : null}
+            </View>
+          )}
+          {session.phase !== 'discard' && !pending && !effectOffer ? (
             <Pressable
+              onLayout={event => measureRegion('footer', event.nativeEvent.layout.height)}
               style={[
                 styles.advance,
                 draggingHand != null && styles.controlDisabled,
                 phoneLandscape && styles.advancePhone,
                 phoneLandscape && {
-                  bottom: Math.max(0, insets.bottom),
+                  bottom: 0,
                   width: Math.min(150, landscapeActionReserve - 8),
                 },
                 Platform.OS === 'web' && !phoneLandscape && styles.advanceWeb,
+                landscapeLayout && { position: 'absolute', bottom: 0, right: 0, width: landscapeActionReserve },
               ]}
               disabled={draggingHand != null}
               onPress={() => {
                 void tapHaptic(
                   session.phase === 'main' ? 'medium' : 'light',
                 );
+                setSelectedHandInstanceId(null);
+                setSelectedCell(null);
+                setPlaceFaceDown(false);
                 onEndTurn();
               }}
               accessibilityRole="button"
-              accessibilityLabel={`结束第 ${session.turn} 回合`}
-              accessibilityHint="结束当前回合并执行战斗结算"
+              accessibilityLabel={`End turn ${session.turn}`}
+              accessibilityHint="End your turn and resolve combat"
               accessibilityState={{
                 disabled: draggingHand != null,
                 busy: cameraBusy,
               }}
             >
               <View style={styles.advanceCopy}>
-                <Text style={styles.advanceText}>结束回合</Text>
+                <Text style={styles.advanceText}>End turn</Text>
               </View>
               <Ionicons name="arrow-forward" size={18} color="#e8d5a3" />
             </Pressable>
@@ -1506,10 +1440,12 @@ export function GridDuelPanel({
           visible={battleBagOpen}
           backpack={backpack}
           health={session.playerLp}
+          maxHealth={session.playerLpMax}
           stamina={stamina}
+          maxStamina={maxStamina}
           notice={notice}
           canUseItem={canUseBattleItem}
-          unavailableLabel={pending ? '连锁中不可用' : '战斗中不可用'}
+          unavailableLabel={pending ? "Unavailable during a chain" : "Unavailable in battle"}
           onUse={(itemId) => {
             void tapHaptic('medium');
             onUseItem(itemId);
@@ -1524,6 +1460,27 @@ export function GridDuelPanel({
             accessibilityLabel="Camera moving"
           />
         ) : null}
+        <Modal transparent animationType="fade" visible={visible && (!!effectOffer || detailCardId != null)} supportedOrientations={['landscape-left', 'landscape-right', 'portrait']} onRequestClose={() => { if (!effectOffer) setDetailCardId(null); }}>
+          <View style={[styles.dialogBackdrop, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
+            <View style={styles.dialog} accessibilityViewIsModal>
+              <ScrollView style={{ flexShrink: 1 }}>
+                <Text style={styles.dialogTitle}>{effectOffer ? offeredEffect?.name ?? "Activate effect?" : detailKit?.name ?? "Card details"}</Text>
+                {effectOffer ? (
+                  <Text style={styles.dialogCopy}>{offeredEffect?.text ?? "Activate this effect?"}{'\n\n'}{effectOffer.sourceCell != null ? `Source: slot ${effectOffer.sourceCell + 1} · ${session.grid[effectOffer.sourceCell]?.name ?? "Board card"}` : "Source: battle effect"}{'\n'}Activate or skip to continue.</Text>
+                ) : (
+                  <Text style={styles.dialogCopy}>{detailKit?.role === 'unit' ? `ATK ${detailKit.atk} · DEF ${detailKit.def} · Links ${detailKit.chainLimit ?? detailKit.arrows.length}
+Arrows: ${detailKit.arrows.map((arrow) => ARROW_GLYPH[arrow]).join(' ')}\n\n` : ''}{detailCard && 'text' in detailCard ? detailCard.text : "Connect arrows to adjacent monsters to form a chain."}{'\n\n'}{detailCard?.kind === 'monster' ? describeBeastEffects(detailCard).join('\n') : detailKit?.effectIds.map((id) => getEffect(id)).filter(Boolean).map((effect) => `${effect!.name}: ${effect!.text}`).join('\n')}</Text>
+                )}
+              </ScrollView>
+              <View style={styles.dialogActions}>
+                {effectOffer ? <>
+                  <Pressable style={styles.dialogButton} accessibilityRole="button" accessibilityLabel="Skip effect" onPress={() => onResolveEffect(effectOffer.effectId, false)}><Text style={styles.dialogButtonText}>Skip effect</Text></Pressable>
+                  <Pressable style={[styles.dialogButton, styles.dialogPrimary]} accessibilityRole="button" accessibilityLabel="Activate" onPress={() => onResolveEffect(effectOffer.effectId, true)}><Text style={styles.dialogButtonText}>Activate</Text></Pressable>
+                </> : <Pressable style={styles.dialogButton} accessibilityRole="button" accessibilityLabel="Close card details" onPress={() => setDetailCardId(null)}><Text style={styles.dialogButtonText}>Close</Text></Pressable>}
+              </View>
+            </View>
+          </View>
+        </Modal>
       </RNAnimated.View>
       ) : null}
     </Portal>
@@ -1531,6 +1488,16 @@ export function GridDuelPanel({
 }
 
 const styles = StyleSheet.create({
+  dialogBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', alignItems: 'center', justifyContent: 'center' },
+  dialog: { width: '100%', maxWidth: 520, maxHeight: '100%', padding: 18, borderRadius: 16, backgroundColor: '#ece0ca' },
+  dialogTitle: { color: '#25271e', fontSize: 20, fontWeight: '800', marginBottom: 12 },
+  dialogCopy: { color: '#34382c', fontSize: 15, lineHeight: 22 },
+  dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12, marginTop: 16 },
+  dialogButton: { minHeight: 44, paddingHorizontal: 16, justifyContent: 'center', borderRadius: 8, backgroundColor: '#394237' },
+  dialogPrimary: { backgroundColor: '#8b4b20' },
+  dialogButtonText: { color: '#fff4df', fontSize: 14, fontWeight: '700' },
+  inspectBoardButton: { position: 'absolute', right: 24, bottom: 72, zIndex: 15, minHeight: 44, padding: 12, backgroundColor: '#394237', borderRadius: 8 },
+  detailButton: { position: 'absolute', right: 8, bottom: 124, zIndex: 15, minHeight: 44, padding: 12, backgroundColor: '#394237', borderRadius: 8 },
   // Keep the first-person GL camera visible beneath the battle layer. The
   // Portal still owns input, so the exploration camera is visual-only here.
   backdrop: {
@@ -1539,7 +1506,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   arenaLayer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 0,
   },
   // Keep the shared 3x3 stage above the bottom hand tray on short landscape
@@ -1548,7 +1515,7 @@ const styles = StyleSheet.create({
     bottom: 112,
   },
   cameraInputBlocker: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 20,
     backgroundColor: 'transparent',
   },
@@ -1573,10 +1540,11 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     borderRadius: 12,
   },
+  sheetLandscape: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
   sheetPhoneLandscape: {
-    paddingHorizontal: 8,
-    paddingTop: 6,
-    paddingBottom: 6,
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
     borderRadius: 12,
   },
   header: { marginBottom: 2, gap: 2 },
@@ -1590,7 +1558,6 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     width: '48%',
-    maxWidth: 390,
     marginBottom: 0,
     gap: 4,
   },
@@ -1915,7 +1882,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
   },
-  fieldStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  fieldStatusRow: { flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center' },
   fieldSlot: { flexDirection: 'row', alignItems: 'center', minHeight: 28, paddingHorizontal: 8, borderRadius: 7, borderWidth: 1, gap: 7 },
   fieldSlotFilled: { borderColor: 'rgba(143,186,154,0.38)', backgroundColor: 'rgba(58,79,61,0.42)' },
   fieldSlotEmpty: { borderColor: 'rgba(183,200,154,0.3)', backgroundColor: 'rgba(35,45,39,0.72)' },
@@ -1924,7 +1891,7 @@ const styles = StyleSheet.create({
   fieldSlotInvalid: { borderColor: '#c58d87', backgroundColor: 'rgba(93,48,47,0.5)' },
   fieldSlotLabel: { color: '#c4ced0', fontSize: 9, fontWeight: '700' },
   fieldDropHint: { color: '#e5a39a', fontSize: 9, fontWeight: '700' },
-  fieldClearButton: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, borderWidth: 1, borderColor: 'rgba(245,234,216,0.22)' },
+  fieldClearButton: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, borderWidth: 1, borderColor: 'rgba(245,234,216,0.22)' },
   fieldClearText: { color: '#c4ced0', fontSize: 9, fontWeight: '700' },
   board: { flex: 1, minHeight: 0 },
   boardCompact: {
@@ -2100,7 +2067,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     zIndex: 7,
     left: 0,
-    top: '34%',
+    top: 4,
     width: 190,
     padding: 7,
   },
@@ -2115,11 +2082,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(245,245,245,0.1)',
     alignItems: 'center',
   },
-  quickBtnText: { color: colors.ink, fontSize: 12, fontWeight: '600' },
+  quickBtnText: { color: '#fff4df', fontSize: 12, fontWeight: '600' },
   quickBtnPrimary: { backgroundColor: 'rgba(232,213,163,0.3)' },
   quickBtnPrimaryText: { color: '#e8d5a3', fontSize: 12, fontWeight: '700' },
   quickBtnCancel: { minWidth: 44, minHeight: 44, paddingHorizontal: 12, paddingVertical: 6, justifyContent: 'center' },
-  quickBtnCancelText: { color: colors.inkMuted, fontSize: 11 },
+  quickBtnCancelText: { color: '#d6cfbf', fontSize: 11 },
   playerHp: {
     marginTop: 6,
     flexDirection: 'row',
@@ -2285,8 +2252,11 @@ const styles = StyleSheet.create({
     top: 0,
     right: 0,
     width: '42%',
-    maxWidth: 300,
-    paddingVertical: 5,
+    maxWidth: 340,
+    marginTop: 0,
+    marginBottom: 0,
+    minHeight: 72,
+    paddingVertical: 7,
     paddingHorizontal: 10,
     gap: 8,
     borderRadius: 10,
@@ -2295,7 +2265,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    minWidth: 120,
+    minWidth: 0,
+    flexShrink: 1,
   },
   enemyFocusKicker: {
     color: '#d9a7a2',
@@ -2308,7 +2279,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: 'Georgia',
     fontWeight: '800',
-    maxWidth: 150,
+    maxWidth: 110,
   },
   enemyFocusStats: {
     flex: 1,
@@ -2336,6 +2307,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: '#8c491a',
   },
+  enemyFocusIntentUrgent: { backgroundColor: '#843c2c' },
   intentLabelLockup: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2369,11 +2341,8 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   chainPreviewPanelPhone: {
-    top: 86,
-    right: 8,
-    width: 148,
     padding: 10,
-    borderRadius: 20,
+    borderRadius: 12,
   },
   chainPreviewKicker: {
     color: 'rgba(32,30,29,0.52)',
@@ -2405,6 +2374,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 3,
     paddingHorizontal: 5,
+    minHeight: 44,
     paddingVertical: 3,
     borderRadius: 6,
     backgroundColor: 'rgba(122,138,94,0.12)',
@@ -2699,20 +2669,20 @@ const styles = StyleSheet.create({
     opacity: 0.42,
   },
   handCardSlotOverlap: {
-    marginLeft: -22,
+    marginLeft: -6,
   },
   handCardSlotSelected: {
     marginLeft: 0,
     marginRight: 4,
   },
   handCard: {
-    borderRadius: 14,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: 'rgba(32,30,29,0.24)',
     borderTopWidth: 1,
     borderTopColor: 'rgba(255,242,235,0.8)',
     padding: 9,
-    backgroundColor: '#fff2eb',
+    backgroundColor: materials.paper,
     minHeight: 190,
     shadowColor: '#14120f',
     shadowOpacity: 0.32,
@@ -2769,14 +2739,14 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
   },
   handSpell: {
-    borderColor: '#8c491a',
-    borderTopColor: '#c67139',
-    backgroundColor: '#8c491a',
+    borderColor: materials.copper,
+    borderTopColor: materials.copper,
+    backgroundColor: materials.paper,
   },
   handField: {
     borderColor: '#7a8a5e',
     borderTopColor: '#aebf92',
-    backgroundColor: '#e1eecc',
+    backgroundColor: materials.paper,
   },
   handHeader: {
     flexDirection: 'row',
@@ -2793,9 +2763,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 3,
     borderRadius: 5,
-    borderWidth: 1,
+    borderBottomWidth: 1,
     borderColor: 'rgba(140,73,26,0.28)',
-    backgroundColor: 'rgba(255,242,235,0.64)',
+    backgroundColor: 'transparent',
   },
   handTitleBarShortLandscape: {
     minHeight: 22,
@@ -2806,20 +2776,6 @@ const styles = StyleSheet.create({
   handTitleBarMinimized: {
     minHeight: 20,
     paddingVertical: 1,
-  },
-  handAttributeBadge: {
-    flexShrink: 0,
-    paddingHorizontal: 5,
-    paddingVertical: 3,
-    borderRadius: 99,
-    backgroundColor: '#7a8a5e',
-  },
-  handAttributeText: {
-    color: '#f0fae1',
-    fontSize: 7,
-    fontFamily: 'monospace',
-    fontWeight: '900',
-    letterSpacing: 0.45,
   },
   handTypeLine: {
     flexDirection: 'row',
@@ -2836,21 +2792,14 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   handKind: { color: 'rgba(32,30,29,0.52)', fontSize: 9, fontFamily: 'monospace', fontWeight: '700' },
-  handRarity: {
-    color: '#8c491a',
-    fontSize: 7,
-    fontFamily: 'monospace',
-    fontWeight: '900',
-    letterSpacing: 0.5,
-  },
-  /** Reserved art window: can later be replaced by per-card illustration assets. */
+  /** Shared engraved seal, also used in deck and reward cards. */
   handArt: {
     height: 62,
     marginTop: 5,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: 'rgba(140,73,26,0.30)',
-    backgroundColor: '#e7c9ad',
+    backgroundColor: '#e1d4ba',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -2864,9 +2813,8 @@ const styles = StyleSheet.create({
     height: 30,
     marginTop: 2,
   },
-  handArtSpell: { borderColor: 'rgba(255,198,165,0.42)', backgroundColor: '#a04f28' },
-  handArtField: { borderColor: 'rgba(61,71,43,0.38)', backgroundColor: '#bacb97' },
-  handArtGlyph: { color: 'rgba(32,30,29,0.72)', fontSize: 21, fontWeight: '700' },
+  handArtSpell: { borderColor: materials.border, backgroundColor: '#e1d4ba' },
+  handArtField: { borderColor: materials.border, backgroundColor: '#dde0cf' },
   handName: {
     color: '#201e1d',
     fontSize: 12,
@@ -2874,10 +2822,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginTop: 2,
   },
-  handNameSecondaryShortLandscape: {
-    display: 'none',
-  },
-  handNameSpell: { color: '#fff2eb' },
+  handNameSpell: { color: materials.ink },
   handNameField: { color: '#3d472b' },
   handMeta: { color: 'rgba(32,30,29,0.58)', fontSize: 10, marginTop: 2 },
   handMetaShortLandscape: {
@@ -2885,7 +2830,7 @@ const styles = StyleSheet.create({
     lineHeight: 10,
     marginTop: 1,
   },
-  handMetaSpell: { color: 'rgba(255,242,235,0.74)' },
+  handMetaSpell: { color: 'rgba(41,37,30,0.78)' },
   handMetaField: { color: 'rgba(61,71,43,0.72)' },
   handStatsStrip: {
     flexDirection: 'row',
@@ -2923,9 +2868,9 @@ const styles = StyleSheet.create({
   },
   handRulesShortLandscape: {
     minHeight: 0,
-    height: 20,
-    fontSize: 8,
-    lineHeight: 10,
+    height: 28,
+    fontSize: 11,
+    lineHeight: 14,
     marginTop: 3,
     overflow: 'hidden',
   },

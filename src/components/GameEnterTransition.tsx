@@ -56,13 +56,13 @@ export function GameEnterTransition() {
 
 const styles = StyleSheet.create({
   root: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 200,
     alignItems: 'center',
     justifyContent: 'center',
   },
   veil: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#07090b',
   },
   line: {

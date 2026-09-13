@@ -30,22 +30,22 @@ const OPTIONS: Array<{
     id: 'pilgrim',
     mark: 'I',
     title: 'PILGRIM',
-    subtitle: 'A measured first descent',
-    detail: 'More room to recover · 120 vitality · wider hand',
+    subtitle: 'A gentler start',
+    detail: '120 HP · More recovery · Larger hand',
   },
   {
     id: 'delver',
     mark: 'II',
     title: 'DELVER',
-    subtitle: 'The intended expedition',
+    subtitle: 'Standard challenge',
     detail: 'Balanced map and combat rules',
   },
   {
     id: 'nightmare',
     mark: 'III',
     title: 'NIGHTMARE',
-    subtitle: 'For those who know the dark',
-    detail: 'Larger map · 80 vitality · tighter hand',
+    subtitle: 'A harder run',
+    detail: '80 HP · Larger map · Smaller hand',
   },
 ];
 
@@ -94,15 +94,17 @@ export function DifficultyScreen() {
           {
             paddingTop: insets.top + 18,
             paddingBottom: insets.bottom + 24,
+            paddingLeft: insets.left + 24,
+            paddingRight: insets.right + 24,
           },
         ]}
       >
-        <MenuHeader kicker="NEW EXPEDITION" onBack={() => setLeavingMenu(true)} />
+        <MenuHeader kicker="NEW RUN" onBack={() => setLeavingMenu(true)} />
 
         <View style={styles.headingBlock}>
-          <Text style={styles.title}>Choose your descent</Text>
+          <Text style={styles.title}>Choose difficulty</Text>
           <Text style={styles.subtitle}>
-            The choice shapes the map, the first reserves and every battle that follows.
+            Changes your starting HP, hand size and map.
           </Text>
         </View>
 
@@ -144,9 +146,9 @@ export function DifficultyScreen() {
           onPress={() => void enter(() => useExploreStore.getState().beginRun(selected))}
           disabled={busy}
           accessibilityRole="button"
-          accessibilityLabel="Begin descent"
+          accessibilityLabel="Start run"
         >
-          <Text style={styles.startButtonText}>BEGIN DESCENT</Text>
+          <Text style={styles.startButtonText}>Start run</Text>
           <Text style={styles.startButtonIcon}>→</Text>
         </Pressable>
 

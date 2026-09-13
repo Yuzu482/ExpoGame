@@ -29,9 +29,15 @@ export type GridUnit = {
   chainUses?: number;
   /** Arrow directions consumed by links during the current turn. */
   spentArrows?: ArrowDir[];
+  /** Turn of the last in-turn refresh; CL3 and spells share one allowance. */
+  refreshedTurn?: number;
+  fullLinkUsedTurn?: number;
+  overlayUsedTurn?: number;
   effectIds: string[];
   /** Already used as a chain link this player turn */
   chainedThisTurn: boolean;
+  /** Face-down units do not participate in arrows or opening until flipped. */
+  faceDown?: boolean;
   /** Spells may occupy a cell for the current turn; legacy units omit this. */
   role?: 'unit' | 'spell';
   expiresTurn?: number;
@@ -40,7 +46,7 @@ export type GridUnit = {
 
 export type ChainLink = {
   depth: number;
-  /** Source cell, or null if pure hand spell */
+  /** Source monster cell (null retained for legacy command compatibility) */
   cell: number | null;
   cardId: string;
   label: string;
@@ -70,11 +76,25 @@ export type GridDamagePreview = {
   links: GridDamagePreviewLink[];
 };
 
+export type PendingEffect = {
+  effectId: string;
+  timing: string;
+  sourceCell: number | null;
+  /** Phase/action to resume after accept or reject. */
+  resume: 'main' | 'chain' | 'enemy_intent' | 'end_turn';
+  /** Resume an automatic pass after the last visited cell, even after CL3 refresh. */
+  nextAutoCell?: number;
+  /** Remaining offers from the same deterministic dispatch. */
+  offerIds?: string[];
+  /** Source cell for each remaining offer, aligned with offerIds. */
+  offerSources?: Array<number | null>;
+};
+
 export type PendingChain = {
   links: ChainLink[];
   /** Last link cell (for arrow follow); null if hand-only */
   tipCell: number | null;
-  /** Hand instance IDs that can follow */
+  /** Legacy field, always empty: only deployed monsters can follow */
   followHandInstanceIds: string[];
   /** Grid cells that can follow (pointed by tip / connected) */
   followCells: number[];
@@ -105,6 +125,7 @@ export type GridDuelSession = {
   turn: number;
   phase: GridPhase;
   placesThisTurn: number;
+  bonusPlacesThisTurn?: number;
   /** Consumables are deliberately limited to one successful use each player turn. */
   itemsUsedThisTurn?: number;
 
@@ -128,9 +149,7 @@ export type GridDuelSession = {
   /** The latest field card activated during this duel. */
   activeField: ActiveFieldSpell | null;
 
-  spellEnergy: number;
-  maxSpellEnergy: number;
-  /** Independent spell resource. Legacy spellEnergy remains chain charge. */
+  /** The sole resource spent to cast spells and fields. */
   mana?: number;
   maxMana?: number;
 
@@ -141,11 +160,21 @@ export type GridDuelSession = {
   grid: (GridUnit | null)[];
 
   pendingChain: PendingChain | null;
+  /** Optional effect offer; legacy sessions omit this safely. */
+  pendingEffect?: PendingEffect | null;
+  /** Effect ids successfully resolved once in this battle. */
+  usedEffects?: string[];
+  /** Banish zone, stored as card ids. */
+  banished?: string[];
   log: GridLogLine[];
 };
 
 export type GridCommand =
-  | { type: 'place'; handInstanceId: string; cell: number }
+  | { type: 'full_link'; cell: number }
+  | { type: 'overlay'; cell: number; materialCells: number[] }
+  | { type: 'place'; handInstanceId: string; cell: number; faceDown?: boolean }
+  | { type: 'flip'; cell: number }
+  | { type: 'resolve_effect'; effectId: string; accept: boolean }
   | { type: 'rotate'; cell: number }
   | { type: 'open_cell'; cell: number }
   | { type: 'open_hand'; handInstanceId: string }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAppLifecycleStore } from '../store/appLifecycleStore';
 
 import {
   easeOutCubic,
@@ -26,6 +27,7 @@ export function useFpViewMotion(
   position: Position,
   facing: Direction,
 ): FpViewMotion {
+  const active = useAppLifecycleStore(s => s.active);
   const target = poseFromGrid(position, facing);
   const [view, setView] = useState<FpViewMotion>({
     eye: target.eye,
@@ -47,7 +49,7 @@ export function useFpViewMotion(
       rafRef.current = null;
     }
 
-    if (shouldSnapView(from, to)) {
+    if (!active || shouldSnapView(from, to)) {
       viewRef.current = to;
       setView({ eye: to.eye, angle: to.angle, busy: false });
       return;
@@ -65,6 +67,7 @@ export function useFpViewMotion(
     setView((v) => ({ ...v, busy: true }));
 
     const tick = (now: number) => {
+      if (!useAppLifecycleStore.getState().active) return;
       const t = Math.min(1, Math.max(0, (now - start) / duration));
       const e = easeOutCubic(t);
       const next: FpViewPose = {
@@ -88,7 +91,7 @@ export function useFpViewMotion(
         rafRef.current = null;
       }
     };
-  }, [position.x, position.y, facing]);
+  }, [position.x, position.y, facing, active]);
 
   return view;
 }
