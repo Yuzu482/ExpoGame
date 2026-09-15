@@ -14,8 +14,8 @@ export type SfxId =
  * Filenames are ASCII slugs without spaces — the original vendor names carried
  * spaces, which is a known source of asset-resolution breakage on Snack.
  * Source clips were 96 kHz / 24-bit stereo WAV (~1.9 MB each); shipped here as
- * 44.1 kHz mono 96 kbps MP3 (~31 KB each). Original filenames and credits stay
- * recorded in `assets/THIRD_PARTY.md`.
+ * 44.1 kHz mono 96 kbps MP3 (~31 KB each). Pixel Combat by Helton Yan, CC BY 4.0.
+ * The original filenames, source link and changes are in `assets/THIRD_PARTY.md`.
  */
 const SOURCES: Record<SfxId, number> = {
   uiClick: require('../../assets/sfx/ui_click.mp3'),

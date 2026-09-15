@@ -17,6 +17,7 @@
     "snack-out",
     "dist",
     "scripts",
+    "tests",
     "assets/packs"
   ]
 }

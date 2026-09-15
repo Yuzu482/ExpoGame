@@ -7,6 +7,6 @@
     "moduleResolution": "Bundler",
     "allowImportingTsExtensions": false
   },
-  "include": ["scripts/**/*.ts"],
+  "include": ["scripts/**/*.ts", "tests/**/*.ts"],
   "exclude": ["node_modules"]
 }

@@ -205,7 +205,8 @@ export function parseRunSave(raw: unknown): ParseSaveResult {
   if (raw.version !== RUN_SAVE_VERSION) {
     return { ok: false, reason: 'bad_version' };
   }
-  if (typeof raw.savedAt !== 'number') {
+  // Invalid timestamps cannot be sorted or displayed as a saved run.
+  if (typeof raw.savedAt !== 'number' || !Number.isFinite(raw.savedAt)) {
     return { ok: false, reason: 'bad_savedAt' };
   }
   if (!isRecord(raw.status)) {

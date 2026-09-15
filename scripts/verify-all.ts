@@ -4,6 +4,7 @@ const checks = [
   ['typecheck', 'npm run typecheck'],
   ['typecheck:scripts', 'npm run typecheck:scripts'],
   ['check:imports', 'npm run check:imports'],
+  ['test:unit', 'npm run test:unit'],
   ['test:field-staging', 'npm run test:field-staging'],
   ['test:map', 'npm run test:map'],
   ['test:battle-loop', 'npx tsx scripts/verify-battle-loop.ts'],

@@ -1,4 +1,5 @@
 import { SafeModalFrame } from '../components/SafeModalFrame';
+import { AssetCredits } from '../components/AssetCredits';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ComponentProps, useEffect, useRef, useState } from 'react';
 import {
@@ -37,7 +38,7 @@ const CORNER_ITEMS: { id: string; icon: IconName; label: string }[] = [
 const copy = {
   title: 'Outsiders', continue: 'Continue', newRun: 'New run',
   saveHint: (map: string, health: number, money: number) => `${map} · HP ${health} · Gold ${money}`,
-  close: 'Close', comingSoon: 'Not available yet.',
+  close: 'Close',
   devMapTitle: 'Test map', devMapHint: 'Try all location types without changing your saves.',
   devMapButton: 'Open test map', devMapAccessibility: 'Open test map',
 };
@@ -326,9 +327,11 @@ export function MainMenuScreen() {
                 </View>
               </>
             ) : (
-              <Text style={styles.modalBody}>{copy.comingSoon}</Text>
+              <AssetCredits />
             )}
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
               style={({ pressed }) => [
                 styles.modalButton,
                 pressed && styles.pressed,
@@ -499,12 +502,9 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
   },
-  modalBody: {
-    color: colors.inkMuted,
-    fontSize: 14,
-    lineHeight: 22,
-  },
   modalButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     alignSelf: 'flex-end',
     paddingVertical: 9,
     paddingHorizontal: 16,

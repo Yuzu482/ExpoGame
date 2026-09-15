@@ -1,5 +1,11 @@
 # ExpoGame Mobile Optimization Report
 
+> Historical report: this document records the SDK 54 review of 16 August 2026.
+> Its test failures and device evidence are retained as historical facts, not
+> current SDK 57 status. For current setup see `../readme.md`; for the recorded
+> 14 September 2026 result (36 unit tests and all 15 combined checks passed), see
+> `UNIT_TESTS.md`. Those automated results do not establish physical-device readiness.
+
 Date: 2026-08-16  
 Project: `E:\Projects\ExpoGame\ExpoGame`  
 Target: Expo SDK 54 / React Native 0.81.5; landscape iOS and Android
